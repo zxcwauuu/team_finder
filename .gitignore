@@ -1,0 +1,17 @@
+# Flutter/Dart
+.dart_tool/
+.packages
+.pub-cache/
+build/
+coverage/
+*.iml
+.idea/
+
+# Java/Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# Local environment
+.env
+.env.*
+!.env.example

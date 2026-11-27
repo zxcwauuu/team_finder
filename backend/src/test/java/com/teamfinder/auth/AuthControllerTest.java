@@ -1,0 +1,60 @@
+package com.teamfinder.auth;
+
+import com.teamfinder.config.JwtAuthenticationFilter;
+import com.teamfinder.config.SecurityConfig;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(AuthController.class)
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
+class AuthControllerTest {
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private AuthService authService;
+
+    @Test
+    void registersUser() throws Exception {
+        when(authService.register(any(RegisterRequest.class))).thenReturn(
+                new AuthResponse("jwt-token", new UserResponse(1L, "anna@example.com", "Анна")));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"anna@example.com\",\"password\":\"password123\",\"displayName\":\"Анна\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.token").value("jwt-token"))
+                .andExpect(jsonPath("$.user.email").value("anna@example.com"));
+    }
+
+    @Test
+    void rejectsShortPassword() throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"anna@example.com\",\"password\":\"short\",\"displayName\":\"Анна\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void logsUserIn() throws Exception {
+        when(authService.login(any(LoginRequest.class))).thenReturn(
+                new AuthResponse("jwt-token", new UserResponse(1L, "anna@example.com", "Анна")));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"anna@example.com\",\"password\":\"password123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.displayName").value("Анна"));
+    }
+}

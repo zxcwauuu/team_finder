@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: teamfinder-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-teamfinder}
+      POSTGRES_USER: ${POSTGRES_USER:-teamfinder}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-teamfinder}
+    ports:
+      - "5432:5432"
+    volumes:
+      - teamfinder-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  teamfinder-postgres-data:

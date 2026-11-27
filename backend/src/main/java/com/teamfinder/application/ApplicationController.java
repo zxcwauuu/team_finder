@@ -1,0 +1,50 @@
+package com.teamfinder.application;
+
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import org.springframework.security.core.Authentication;
+
+@RestController
+@RequestMapping("/api")
+public class ApplicationController {
+    private final ApplicationStore applicationStore;
+
+    public ApplicationController(ApplicationStore applicationStore) {
+        this.applicationStore = applicationStore;
+    }
+
+    @GetMapping("/applications")
+    public List<ApplicationResponse> getApplications(Authentication authentication) {
+        return applicationStore.findAll();
+    }
+
+    @PostMapping("/projects/{projectId}/applications")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApplicationResponse createApplication(
+            @PathVariable Long projectId,
+            @Valid @RequestBody ApplicationRequest request,
+            Authentication authentication
+    ) {
+        return applicationStore.create(projectId, request, currentUserId(authentication));
+    }
+
+    @PatchMapping("/applications/{applicationId}/status")
+    public ApplicationResponse updateStatus(
+            @PathVariable Long applicationId,
+            @Valid @RequestBody ApplicationStatusRequest request,
+            Authentication authentication
+    ) {
+        var response = applicationStore.updateStatus(applicationId, request.status(), currentUserId(authentication));
+        if (response == null) {
+            throw new ApplicationNotFoundException();
+        }
+        return response;
+    }
+
+    private Long currentUserId(Authentication authentication) {
+        return Long.valueOf(authentication.getName());
+    }
+}

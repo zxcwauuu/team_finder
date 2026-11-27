@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: teamfinder-backend
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/teamfinder}
+    username: ${DATABASE_USERNAME:teamfinder}
+    password: ${DATABASE_PASSWORD:teamfinder}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+
+server:
+  port: 8080
+
+security:
+  jwt:
+    secret: ${JWT_SECRET:change-this-development-secret-to-a-long-random-value-1234567890}
