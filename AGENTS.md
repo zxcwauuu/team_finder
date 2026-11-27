@@ -14,6 +14,14 @@ TeamFinder uses Flutter and Spring Boot:
 
 Keep client and server changes in their respective directories; place reusable documentation in `docs/`.
 
+## Codebase Memory MCP
+
+Use `codebase-memory-mcp` when it materially helps with architecture, dependencies, data flows, call chains, impact analysis, multi-module changes, or complex debugging; do not invoke it for simple local tasks. Prefer the smallest necessary set of tools, such as `get_architecture`, `search_graph`, `search_code`, `trace_path`, `get_file_outline`, `get_code_snippet`, `index_status`, `check_index_coverage`, and `detect_changes`.
+
+- Check index freshness and coverage when relying on graph results; treat the index as auxiliary and verify current source files directly.
+- Account for stale, partial, skipped, or ignored coverage; do not fully re-index before every request. After substantial changes, assess whether the index needs updating.
+- Do not perform destructive MCP operations without explicit user approval.
+
 ## Current Project Status
 
 The project is at a stabilized working MVP stage with PostgreSQL persistence. The design and planning phase is complete, the main client/server flows are implemented, and the first MVP-hardening pass is finished. Continue from the existing implementation; do not restart the project or redesign the UI.
@@ -50,17 +58,20 @@ Implemented:
 - automatic feed refresh after successful project creation;
 - preserved demo-project fallback when the backend is unavailable;
 - documentation synchronized with the actual SharedPreferences/PostgreSQL architecture.
+- PostgreSQL-backed integration tests through Testcontainers for authentication, profile, projects, and applications;
+- integration coverage for duplicate registration, login/profile persistence, missing and invalid authentication, application ownership, forbidden status changes, and invalid status validation;
+- Testcontainers dependency alignment at version `1.21.3` for the current Docker environment.
 
 Current limitations:
 
 - profile editing is implemented for display name, about text, and comma-separated skills; profile fields remain intentionally MVP-sized;
 - expired or invalid JWTs are treated as anonymous requests by the backend; the client-side session recovery is implemented, but backend integration coverage for this path is still limited;
 - legacy demo projects created before authentication may have a null owner and cannot be used for owner-only application status changes;
-- full PostgreSQL integration tests and production deployment configuration are not implemented yet;
+- production deployment configuration is not implemented yet;
 - `ddl-auto: validate` is used with Flyway; the existing local database is baselined with `baseline-on-migrate`;
 - the database schema remains intentionally MVP-sized and does not yet include team membership, chat, or notifications.
 
-The authentication milestone, client error handling, Docker first-run flow, profile editing, and basic web build validation are complete. The next planned step is PostgreSQL-backed integration tests for authentication, profile, projects, and applications. After that, perform broader manual web/mobile UI validation and then address production deployment configuration. Do not redesign the existing UI direction. When a listed block is finished, explicitly report that the block is complete to the user.
+The authentication milestone, client error handling, Docker first-run flow, profile editing, basic web build validation, and PostgreSQL-backed integration testing are complete. The backend suite now contains 16 passing tests, including 3 Testcontainers/PostgreSQL integration tests. The next planned step is broader manual web/mobile UI validation, followed by production deployment configuration. Do not redesign the existing UI direction. When a listed block is finished, explicitly report that the block is complete to the user.
 
 The development environment is CachyOS/Arch Linux. The required tools are Flutter SDK, Java 21, and Maven. Chromium is optional because the Flutter web app can be run with `flutter run -d web-server` and opened in Firefox.
 
@@ -77,6 +88,7 @@ Use these commands once modules are initialized:
 - `cd app && flutter test` — run Dart and Flutter tests.
 - `cd backend && mvn spring-boot:run` — start the backend locally. Maven Wrapper is not yet committed.
 - `cd backend && mvn test` — run backend tests.
+- `cd backend && mvn -Dapi.version=1.40 test` — run the full backend suite with PostgreSQL Testcontainers on the current Docker daemon.
 - `cd backend && mvn verify` — compile and verify the backend.
 
 For a local first run, use three terminals (or start Docker separately first):
@@ -97,7 +109,7 @@ Stop the stack with `docker compose -f infrastructure/docker-compose.yml down`; 
 
 Prefer project wrappers over globally installed versions.
 
-Last verified on 2026-11-27: Flutter analysis/tests passed, `flutter build web` succeeded, all 13 backend tests passed, Docker Compose configuration was valid, and the local PostgreSQL/backend/web smoke launch returned `200 OK` from `/api/projects`. Profile editing was also verified by Flutter analysis/tests/build and the backend test suite.
+Last verified on 2026-11-27: Flutter analysis/tests passed, `flutter build web` succeeded, all 16 backend tests passed (13 controller tests and 3 PostgreSQL/Testcontainers integration tests), Flyway applied all four migrations in a clean PostgreSQL 16 container, Docker Compose configuration was valid, and the local PostgreSQL/backend/web smoke launch returned `200 OK` from `/api/projects`. Profile editing, authentication, project creation, application creation, owner-only status changes, and invalid status rejection were verified end to end. The integration command requires `-Dapi.version=1.40` because the current Docker daemon requires API 1.40 or newer.
 
 ## Coding Style & Naming Conventions
 
