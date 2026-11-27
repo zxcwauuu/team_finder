@@ -1,4 +1,6 @@
 package com.teamfinder.auth;
 
-public record UserResponse(Long id, String email, String displayName) {
+import java.util.List;
+
+public record UserResponse(Long id, String email, String displayName, String about, List<String> skills) {
 }

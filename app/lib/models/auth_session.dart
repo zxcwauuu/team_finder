@@ -1,15 +1,25 @@
 class AuthUser {
   const AuthUser(
-      {required this.id, required this.email, required this.displayName});
+      {required this.id,
+      required this.email,
+      required this.displayName,
+      this.about = '',
+      this.skills = const []});
 
   final int id;
   final String email;
   final String displayName;
+  final String about;
+  final List<String> skills;
 
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
         id: json['id'] as int,
         email: json['email'] as String,
         displayName: json['displayName'] as String,
+        about: json['about'] as String? ?? '',
+        skills: (json['skills'] as List<dynamic>? ?? const [])
+            .map((skill) => skill as String)
+            .toList(),
       );
 }
 

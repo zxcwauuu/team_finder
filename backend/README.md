@@ -8,6 +8,8 @@
 
 - `POST /api/auth/register` — регистрация (`email`, `password` от 8 символов, `displayName`);
 - `POST /api/auth/login` — вход (`email`, `password`), возвращает JWT и пользователя;
+- `GET /api/users/me` — текущий профиль пользователя;
+- `PUT /api/users/me` — обновление имени, описания и навыков профиля;
 - `GET /api/projects` — список проектов;
 - `POST /api/projects` — создание проекта;
 - `POST /api/projects/{projectId}/applications` — подача заявки;

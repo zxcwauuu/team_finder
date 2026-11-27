@@ -16,6 +16,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.Arrays;
+import java.util.List;
 
 @Service
 public class AuthService {
@@ -58,7 +60,18 @@ public class AuthService {
                 .expiration(Date.from(now.plus(7, ChronoUnit.DAYS)))
                 .signWith(signingKey)
                 .compact();
-        return new AuthResponse(token, new UserResponse(user.getId(), user.getEmail(), user.getDisplayName()));
+        return new AuthResponse(token, userResponse(user));
+    }
+
+    public UserResponse userResponse(UserEntity user) {
+        var skills = user.getSkills().isBlank()
+                ? List.<String>of()
+                : Arrays.stream(user.getSkills().split(","))
+                        .map(String::trim)
+                        .filter(skill -> !skill.isBlank())
+                        .toList();
+        return new UserResponse(user.getId(), user.getEmail(), user.getDisplayName(),
+                user.getAbout(), skills);
     }
 
     private String normalizeEmail(String email) {

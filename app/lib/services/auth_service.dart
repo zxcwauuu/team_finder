@@ -62,6 +62,56 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<AuthUser> updateProfile({
+    required String displayName,
+    required String about,
+    required List<String> skills,
+  }) async {
+    final response = await http.put(
+      _baseUrl.resolve('/api/users/me'),
+      headers: {'Content-Type': 'application/json', ...authHeaders},
+      body: jsonEncode({
+        'displayName': displayName,
+        'about': about,
+        'skills': skills,
+      }),
+    );
+    if (response.statusCode == 401) {
+      await logout();
+    }
+    if (response.statusCode != 200) {
+      var message = 'Не удалось сохранить профиль';
+      try {
+        final body = jsonDecode(response.body);
+        if (body is Map<String, dynamic> && body['message'] is String) {
+          message = body['message'] as String;
+        }
+      } catch (_) {
+        // Keep the fallback when the server response is not JSON.
+      }
+      throw Exception(message);
+    }
+    final user =
+        AuthUser.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    final current = session;
+    if (current == null) throw Exception('Сессия завершена');
+    final body = {
+      'token': current.token,
+      'user': {
+        'id': user.id,
+        'email': user.email,
+        'displayName': user.displayName,
+        'about': user.about,
+        'skills': user.skills,
+      },
+    };
+    session = AuthSession.fromJson(body);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(_sessionKey, jsonEncode(body));
+    notifyListeners();
+    return user;
+  }
+
   Future<AuthSession> _saveResponse(http.Response response) async {
     final body = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode != 200 && response.statusCode != 201) {

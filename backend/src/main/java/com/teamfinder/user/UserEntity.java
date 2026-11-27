@@ -23,6 +23,12 @@ public class UserEntity {
     @Column(name = "display_name", nullable = false)
     private String displayName;
 
+    @Column(nullable = false, columnDefinition = "text")
+    private String about;
+
+    @Column(nullable = false, columnDefinition = "text")
+    private String skills;
+
     protected UserEntity() {
     }
 
@@ -30,10 +36,20 @@ public class UserEntity {
         this.email = email;
         this.passwordHash = passwordHash;
         this.displayName = displayName;
+        this.about = "";
+        this.skills = "";
     }
 
     public Long getId() { return id; }
     public String getEmail() { return email; }
     public String getPasswordHash() { return passwordHash; }
     public String getDisplayName() { return displayName; }
+    public String getAbout() { return about; }
+    public String getSkills() { return skills; }
+
+    public void updateProfile(String displayName, String about, String skills) {
+        this.displayName = displayName;
+        this.about = about;
+        this.skills = skills;
+    }
 }

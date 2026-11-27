@@ -169,10 +169,40 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
   }
 }
 
-class _ProfileScreen extends StatelessWidget {
+class _ProfileScreen extends StatefulWidget {
   const _ProfileScreen({required this.onLoggedOut});
 
   final VoidCallback onLoggedOut;
+
+  @override
+  State<_ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<_ProfileScreen> {
+  final formKey = GlobalKey<FormState>();
+  late final TextEditingController displayNameController;
+  late final TextEditingController aboutController;
+  late final TextEditingController skillsController;
+  var saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = AuthService.instance.session?.user;
+    displayNameController =
+        TextEditingController(text: user?.displayName ?? '');
+    aboutController = TextEditingController(text: user?.about ?? '');
+    skillsController =
+        TextEditingController(text: user?.skills.join(', ') ?? '');
+  }
+
+  @override
+  void dispose() {
+    displayNameController.dispose();
+    aboutController.dispose();
+    skillsController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -180,38 +210,81 @@ class _ProfileScreen extends StatelessWidget {
     return _SectionPage(
       eyebrow: 'МОЙ ПРОФИЛЬ',
       title: 'Привет,\n${user?.displayName ?? 'Анна'}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _ProfileHeader(),
-          SizedBox(height: 22),
-          Text('О себе',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-          SizedBox(height: 8),
-          Text(
-              'Помогаю превращать идеи в понятные и полезные продукты. Люблю исследовать, прототипировать и работать в команде.',
-              style: TextStyle(color: Color(0xFF737373), height: 1.45)),
-          SizedBox(height: 22),
-          Text('Мои навыки',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-          SizedBox(height: 10),
-          Wrap(spacing: 6, children: [
-            Chip(label: Text('UX research')),
-            Chip(label: Text('Figma')),
-            Chip(label: Text('UI design'))
-          ]),
-          const SizedBox(height: 24),
-          OutlinedButton.icon(
-            onPressed: () async {
-              await AuthService.instance.logout();
-              onLoggedOut();
-            },
-            icon: const Icon(Icons.logout),
-            label: const Text('Выйти из аккаунта'),
-          ),
-        ],
+      child: Form(
+        key: formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _ProfileHeader(),
+            const SizedBox(height: 22),
+            TextFormField(
+              controller: displayNameController,
+              decoration: const InputDecoration(labelText: 'Имя', filled: true),
+              validator: (value) =>
+                  value == null || value.trim().isEmpty ? 'Заполни имя' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: aboutController,
+              maxLines: 4,
+              decoration:
+                  const InputDecoration(labelText: 'О себе', filled: true),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: skillsController,
+              decoration: const InputDecoration(
+                  labelText: 'Навыки',
+                  hintText: 'Figma, Dart, UX research',
+                  filled: true),
+            ),
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: saving ? null : _save,
+              child: saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2.2))
+                  : const Text('Сохранить профиль'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () async {
+                await AuthService.instance.logout();
+                widget.onLoggedOut();
+              },
+              icon: const Icon(Icons.logout),
+              label: const Text('Выйти из аккаунта'),
+            ),
+          ],
+        ),
       ),
     );
+  }
+
+  Future<void> _save() async {
+    if (!formKey.currentState!.validate()) return;
+    setState(() => saving = true);
+    String? errorMessage;
+    try {
+      await AuthService.instance.updateProfile(
+        displayName: displayNameController.text.trim(),
+        about: aboutController.text.trim(),
+        skills: skillsController.text
+            .split(',')
+            .map((skill) => skill.trim())
+            .where((skill) => skill.isNotEmpty)
+            .toSet()
+            .toList(),
+      );
+    } on Exception catch (error) {
+      errorMessage = error.toString().replaceFirst('Exception: ', '');
+    }
+    if (!mounted) return;
+    setState(() => saving = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(errorMessage ?? 'Профиль сохранён')));
   }
 }
 

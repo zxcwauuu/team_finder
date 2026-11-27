@@ -39,6 +39,9 @@ Implemented:
 - user ownership relations for projects and applications through Flyway migrations `V2` and `V3`;
 - authorization check allowing only a project owner to change application status;
 - backend auth controller tests and Flutter widget test for the feed and search behavior.
+- profile editing for authenticated users: `GET/PUT /api/users/me`, PostgreSQL fields `about` and `skills` through Flyway migration `V4__add_profile_fields.sql`;
+- Flutter profile form with local JWT-session refresh after a successful update;
+- backend profile controller test; backend suite currently contains 13 passing tests.
 - explicit backend `401` responses for missing/invalid authentication and `403` for forbidden access;
 - validation restricting application status updates to `ACCEPTED` or `REJECTED`;
 - Flutter API handling that clears the session on `401` and returns to login;
@@ -50,14 +53,14 @@ Implemented:
 
 Current limitations:
 
-- profile editing is currently UI-only;
+- profile editing is implemented for display name, about text, and comma-separated skills; profile fields remain intentionally MVP-sized;
 - expired or invalid JWTs are treated as anonymous requests by the backend; the client-side session recovery is implemented, but backend integration coverage for this path is still limited;
 - legacy demo projects created before authentication may have a null owner and cannot be used for owner-only application status changes;
 - full PostgreSQL integration tests and production deployment configuration are not implemented yet;
 - `ddl-auto: validate` is used with Flyway; the existing local database is baselined with `baseline-on-migrate`;
-- the database schema remains intentionally MVP-sized and does not yet include profile fields, team membership, chat, or notifications.
+- the database schema remains intentionally MVP-sized and does not yet include team membership, chat, or notifications.
 
-The authentication milestone, client error handling, Docker first-run flow, and basic web build validation are complete. Remaining work is profile editing, PostgreSQL-backed integration tests, and broader manual web/mobile UI validation. Do not redesign the existing UI direction. When a listed block is finished, explicitly report that the block is complete to the user.
+The authentication milestone, client error handling, Docker first-run flow, profile editing, and basic web build validation are complete. The next planned step is PostgreSQL-backed integration tests for authentication, profile, projects, and applications. After that, perform broader manual web/mobile UI validation and then address production deployment configuration. Do not redesign the existing UI direction. When a listed block is finished, explicitly report that the block is complete to the user.
 
 The development environment is CachyOS/Arch Linux. The required tools are Flutter SDK, Java 21, and Maven. Chromium is optional because the Flutter web app can be run with `flutter run -d web-server` and opened in Firefox.
 
@@ -94,7 +97,7 @@ Stop the stack with `docker compose -f infrastructure/docker-compose.yml down`; 
 
 Prefer project wrappers over globally installed versions.
 
-Last verified on 2026-11-27: Flutter analysis/tests passed, `flutter build web` succeeded, all 12 backend tests passed, Docker Compose configuration was valid, and the local PostgreSQL/backend/web smoke launch returned `200 OK` from `/api/projects`.
+Last verified on 2026-11-27: Flutter analysis/tests passed, `flutter build web` succeeded, all 13 backend tests passed, Docker Compose configuration was valid, and the local PostgreSQL/backend/web smoke launch returned `200 OK` from `/api/projects`. Profile editing was also verified by Flutter analysis/tests/build and the backend test suite.
 
 ## Coding Style & Naming Conventions
 

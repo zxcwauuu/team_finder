@@ -16,6 +16,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
+
 @WebMvcTest(AuthController.class)
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class AuthControllerTest {
@@ -28,7 +30,7 @@ class AuthControllerTest {
     @Test
     void registersUser() throws Exception {
         when(authService.register(any(RegisterRequest.class))).thenReturn(
-                new AuthResponse("jwt-token", new UserResponse(1L, "anna@example.com", "Анна")));
+                new AuthResponse("jwt-token", new UserResponse(1L, "anna@example.com", "Анна", "", List.of())));
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -49,7 +51,7 @@ class AuthControllerTest {
     @Test
     void logsUserIn() throws Exception {
         when(authService.login(any(LoginRequest.class))).thenReturn(
-                new AuthResponse("jwt-token", new UserResponse(1L, "anna@example.com", "Анна")));
+                new AuthResponse("jwt-token", new UserResponse(1L, "anna@example.com", "Анна", "", List.of())));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
