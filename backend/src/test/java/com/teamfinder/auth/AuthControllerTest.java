@@ -3,13 +3,17 @@ package com.teamfinder.auth;
 import com.teamfinder.config.JwtAuthenticationFilter;
 import com.teamfinder.config.SecurityConfig;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -18,8 +22,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 
-@WebMvcTest(AuthController.class)
+@WebMvcTest(controllers = AuthController.class, properties = "logging.level.org.springframework.web.servlet.mvc=DEBUG")
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
+@ExtendWith(OutputCaptureExtension.class)
 class AuthControllerTest {
     @Autowired
     private MockMvc mockMvc;
@@ -41,11 +46,15 @@ class AuthControllerTest {
     }
 
     @Test
-    void rejectsShortPassword() throws Exception {
+    void rejectsShortPasswordWithoutLoggingIt(CapturedOutput output) throws Exception {
+        var password = "tf-pw!";
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"anna@example.com\",\"password\":\"short\",\"displayName\":\"Анна\"}"))
+                        .content("{\"email\":\"anna@example.com\",\"password\":\"%s\",\"displayName\":\"Анна\"}"
+                                .formatted(password)))
                 .andExpect(status().isBadRequest());
+
+        assertThat(output.getAll()).doesNotContain(password);
     }
 
     @Test

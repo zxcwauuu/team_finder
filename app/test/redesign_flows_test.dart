@@ -1,8 +1,12 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:teamfinder/main.dart';
+
+import 'fixtures/project_feed.dart';
 
 void main() {
   for (final width in [320.0, 390.0, 768.0, 1440.0]) {
@@ -12,8 +16,10 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
-      await tester.pumpAndSettle();
+      await http.runWithClient(() async {
+        await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
+        await tester.pumpAndSettle();
+      }, () => MockClient(respondWithProjects));
       expect(Theme.of(tester.element(find.byType(FeedScreen))).brightness,
           Brightness.dark);
       // Framework reports layout errors at the end of the test.
@@ -47,8 +53,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
-    await tester.pumpAndSettle();
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
+      await tester.pumpAndSettle();
+    }, () => MockClient(respondWithProjects));
     final details = find.text('Подробнее').first;
     await tester.scrollUntilVisible(details, 300,
         scrollable: find
@@ -104,10 +112,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(MediaQuery(
-        data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
-        child: const TeamFinderApp(skipAuth: true)));
-    await tester.pumpAndSettle();
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+          child: const TeamFinderApp(skipAuth: true)));
+      await tester.pumpAndSettle();
+    }, () => MockClient(respondWithProjects));
     expect(find.text('Найди свою\nкоманду'), findsOneWidget);
     // Layout exceptions are reported by the framework.
   });

@@ -1,6 +1,9 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import 'models/project.dart';
 import 'models/application.dart';
@@ -12,6 +15,12 @@ part 'screens/shell.dart';
 part 'screens/secondary_screens.dart';
 part 'screens/project_details_screen.dart';
 part 'screens/auth_screen.dart';
+
+const _storedTextLimit = 255;
+const _storedTextHint = 'До $_storedTextLimit символов';
+
+String? _storedTextLengthError(String? value) =>
+    (value?.runes.length ?? 0) > _storedTextLimit ? _storedTextHint : null;
 
 void main() {
   runApp(const TeamFinderApp());
@@ -136,19 +145,16 @@ class FeedScreen extends StatefulWidget {
 }
 
 class _FeedScreenState extends State<FeedScreen> {
-  late Future<List<Project>> projectsFuture;
+  Future<List<Project>>? projectsFuture;
   var searchQuery = '';
   var selectedFilter = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    reload();
-  }
-
   void reload() {
-    projectsFuture = ProjectApi().getProjects();
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() {
+        projectsFuture = null;
+      });
+    }
   }
 
   @override
@@ -156,11 +162,9 @@ class _FeedScreenState extends State<FeedScreen> {
     return Scaffold(
       body: SafeArea(
         child: FutureBuilder<List<Project>>(
-          future: projectsFuture,
+          future: projectsFuture ??= ProjectApi().getProjects(),
           builder: (context, snapshot) {
-            final projects = snapshot.hasError
-                ? const <Project>[]
-                : snapshot.data ?? Project.demoProjects;
+            final projects = snapshot.data ?? const <Project>[];
             final visibleProjects = projects.where((project) {
               final query = searchQuery.trim().toLowerCase();
               final matchesSearch = query.isEmpty ||
@@ -202,8 +206,8 @@ class _FeedScreenState extends State<FeedScreen> {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 30),
                     child: Center(child: _TeamFinderLoader(compact: true)),
-                  ),
-                if (visibleProjects.isEmpty)
+                  )
+                else if (visibleProjects.isEmpty)
                   _EmptyState(
                       message: snapshot.hasError
                           ? 'Не удалось загрузить проекты'
@@ -369,7 +373,9 @@ class _ProjectCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const _StatusBadge(),
+                _StatusBadge(
+                  label: project.ownerId == null ? 'Без владельца' : 'Открыт',
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -436,17 +442,19 @@ class _ProjectCard extends StatelessWidget {
 }
 
 class _StatusBadge extends StatelessWidget {
-  const _StatusBadge();
+  const _StatusBadge({required this.label});
+
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
           color: _TF.surface, borderRadius: BorderRadius.circular(8)),
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        child: Text('• Открыт',
-            style: TextStyle(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: Text('• $label',
+            style: const TextStyle(
                 color: _TF.lime, fontSize: 13, fontWeight: FontWeight.w500)),
       ),
     );

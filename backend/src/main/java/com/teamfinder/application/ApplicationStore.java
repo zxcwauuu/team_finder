@@ -21,16 +21,13 @@ public class ApplicationStore {
         this.projectRepository = projectRepository;
     }
 
-    public ApplicationResponse create(Long projectId, ApplicationRequest request) {
-        var application = new ApplicationEntity(projectId, "Анна Смирнова", request.about(), request.skills(), "PENDING");
-        application.setContacts(request.contacts().trim());
-        return toResponse(repository.save(application), "Заявка отправлена");
-    }
-
     public ApplicationResponse create(Long projectId, ApplicationRequest request, Long userId) {
-        var project = projectRepository.findById(projectId).orElseThrow(ApplicationNotFoundException::new);
-        if (project.getOwner() != null && project.getOwner().getId().equals(userId)) {
+        var project = projectRepository.findLockedById(projectId).orElseThrow(ApplicationNotFoundException::new);
+        if (project.getOwner() == null || project.getOwner().getId().equals(userId)) {
             throw new ApplicationForbiddenException();
+        }
+        if (repository.existsByProjectIdAndApplicantUserId(projectId, userId)) {
+            throw new ApplicationConflictException("Ты уже подал заявку на этот проект");
         }
         var user = userRepository.findById(userId).orElseThrow();
         var application = new ApplicationEntity(projectId, user, request.about(), request.skills(), "PENDING");
@@ -52,25 +49,25 @@ public class ApplicationStore {
                 .map(application -> toResponse(application, "")).toList();
     }
 
-    public ApplicationResponse updateStatus(Long id, String status) {
-        var application = repository.findById(id).orElse(null);
-        if (application == null) return null;
-        application.setStatus(status);
-        return toResponse(repository.save(application), "Статус заявки обновлён");
-    }
-
     public ApplicationResponse updateStatus(Long id, String status, Long userId) {
-        var application = repository.findById(id).orElse(null);
-        if (application == null) return null;
-        var project = projectRepository.findById(application.getProjectId()).orElse(null);
-        if (project == null) {
-            throw new ApplicationNotFoundException();
-        }
+        var projectId = repository.findProjectIdByApplicationId(id).orElse(null);
+        if (projectId == null) return null;
+        var project = projectRepository.findLockedById(projectId).orElseThrow(ApplicationNotFoundException::new);
         if (project.getOwner() == null || !project.getOwner().getId().equals(userId)) {
             throw new ApplicationForbiddenException();
         }
+        var application = repository.findById(id).orElseThrow(ApplicationNotFoundException::new);
+        boolean wasAccepted = "ACCEPTED".equals(application.getStatus());
+        boolean accepting = "ACCEPTED".equals(status);
+        if (accepting != wasAccepted) {
+            var currentMembers = project.getCurrentMembers();
+            if (accepting && currentMembers >= project.getMaxMembers()) {
+                throw new ApplicationConflictException("В проекте нет свободных мест");
+            }
+            project.setCurrentMembers(currentMembers + (accepting ? 1 : -1));
+        }
         application.setStatus(status);
-        return toResponse(repository.save(application), "Статус заявки обновлён");
+        return toResponse(application, "Статус заявки обновлён");
     }
 
     private ApplicationResponse toResponse(ApplicationEntity application, String message) {

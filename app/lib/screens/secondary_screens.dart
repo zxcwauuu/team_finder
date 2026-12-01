@@ -1,9 +1,10 @@
 part of '../main.dart';
 
 class _RequestsScreen extends StatefulWidget {
-  const _RequestsScreen({required this.active});
+  const _RequestsScreen({required this.active, required this.onStatusChanged});
 
   final bool active;
+  final VoidCallback onStatusChanged;
 
   @override
   State<_RequestsScreen> createState() => _RequestsScreenState();
@@ -62,7 +63,10 @@ class _RequestsScreenState extends State<_RequestsScreen> {
                         padding: const EdgeInsets.all(12),
                         child: _RequestCard(
                           application: application,
-                          onStatusChanged: reload,
+                          onStatusChanged: () {
+                            reload();
+                            widget.onStatusChanged();
+                          },
                         ))))
                 .toList(),
           );
@@ -118,7 +122,24 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
             _requiredField(descriptionController, 'Расскажи об идее',
                 maxLines: 4),
             const SizedBox(height: 12),
-            _requiredField(skillsController, 'Какие навыки нужны?'),
+            TextFormField(
+              controller: skillsController,
+              decoration: const InputDecoration(
+                labelText: 'Какие навыки нужны?',
+                helperText:
+                    'Через запятую · до $_storedTextLimit символов на навык',
+                helperMaxLines: 2,
+                filled: true,
+              ),
+              validator: (value) {
+                final skills = _parseSkills(value ?? '');
+                if (skills.isEmpty) return 'Заполни поле';
+                return skills
+                        .any((skill) => _storedTextLengthError(skill) != null)
+                    ? '$_storedTextHint на навык'
+                    : null;
+              },
+            ),
             const SizedBox(height: 18),
             _requiredField(locationController, 'Где проходит проект?'),
             const SizedBox(height: 12),
@@ -166,10 +187,19 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
     return TextFormField(
         controller: controller,
         maxLines: maxLines,
-        decoration: InputDecoration(labelText: label, filled: true),
-        validator: (value) =>
-            value == null || value.trim().isEmpty ? 'Заполни поле' : null);
+        decoration: InputDecoration(
+            labelText: label, helperText: _storedTextHint, filled: true),
+        validator: (value) => value == null || value.trim().isEmpty
+            ? 'Заполни поле'
+            : _storedTextLengthError(value));
   }
+
+  List<String> _parseSkills(String value) => value
+      .split(',')
+      .map((skill) => skill.trim())
+      .where((skill) => skill.isNotEmpty)
+      .toSet()
+      .toList();
 
   Future<void> _submit() async {
     if (!formKey.currentState!.validate()) return;
@@ -181,14 +211,13 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
         title: titleController.text.trim(),
         type: typeController.text.trim(),
         description: descriptionController.text.trim(),
-        skills: skillsController.text
-            .split(',')
-            .map((skill) => skill.trim())
-            .where((skill) => skill.isNotEmpty)
-            .toList(),
+        skills: _parseSkills(skillsController.text),
         location: locationController.text.trim(),
         maxMembers: int.parse(maxMembersController.text.trim()),
       );
+    } on TimeoutException {
+      errorMessage =
+          'Сервер не ответил вовремя. Проверь проекты в профиле перед повторной публикацией.';
     } on ApiException catch (error) {
       errorMessage = error.message;
     }

@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import org.springframework.security.core.Authentication;
 
 @RestController
@@ -51,5 +52,11 @@ public class ApplicationController {
 
     private Long currentUserId(Authentication authentication) {
         return Long.valueOf(authentication.getName());
+    }
+
+    @ExceptionHandler(ApplicationConflictException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    Map<String, String> handleConflict(ApplicationConflictException exception) {
+        return Map.of("message", exception.getMessage());
     }
 }

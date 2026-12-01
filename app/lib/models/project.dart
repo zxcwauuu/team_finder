@@ -36,29 +36,4 @@ class Project {
   final String description;
   final List<String> skills;
   final String location;
-
-  static const demoProjects = [
-    Project(
-      id: 1,
-      title: 'EcoTrack — умный город',
-      type: 'Хакатон · 3 дня',
-      author: 'Мария К.',
-      members: '2/4 участника',
-      description:
-          'Создаём сервис для отслеживания экологичных привычек жителей города.',
-      skills: ['Flutter', 'UI/UX', 'Python'],
-      location: 'Москва · до 18 мая',
-    ),
-    Project(
-      id: 2,
-      title: 'StudyBuddy',
-      type: 'Pet-проект',
-      author: 'Илья П.',
-      members: '1/3 участника',
-      description:
-          'Приложение, которое помогает находить партнёров для совместной учёбы.',
-      skills: ['Backend', 'Дизайн'],
-      location: 'Онлайн · без дедлайна',
-    ),
-  ];
 }

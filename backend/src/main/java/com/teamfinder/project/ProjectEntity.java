@@ -69,6 +69,7 @@ public class ProjectEntity {
     public String getType() { return type; }
     public String getAuthor() { return author; }
     public int getCurrentMembers() { return currentMembers; }
+    public void setCurrentMembers(int currentMembers) { this.currentMembers = currentMembers; }
     public int getMaxMembers() { return maxMembers; }
     public String getDescription() { return description; }
     public List<String> getSkills() { return List.copyOf(skills); }

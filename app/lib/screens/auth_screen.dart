@@ -182,6 +182,15 @@ class _AuthScreenState extends State<_AuthScreen> {
         );
       }
       if (mounted) widget.onAuthenticated();
+    } on TimeoutException {
+      if (mounted) {
+        setState(() =>
+            errorMessage = 'Сервер не ответил вовремя. Попробуй ещё раз.');
+      }
+    } on http.ClientException {
+      if (mounted) {
+        setState(() => errorMessage = 'Проверь соединение и попробуй ещё раз.');
+      }
     } catch (_) {
       if (mounted) {
         setState(() => errorMessage = 'Проверь данные и попробуй ещё раз');

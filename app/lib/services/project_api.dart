@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
 import '../models/project.dart';
 import '../models/application.dart';
+import 'api_url.dart';
 import 'auth_service.dart';
 
 class ApiException implements Exception {
@@ -19,7 +21,7 @@ class ApiException implements Exception {
 class ProjectApi {
   ProjectApi({http.Client? client}) : _client = client ?? http.Client();
 
-  static final _baseUrl = Uri.parse('http://localhost:8080/api');
+  static const _submissionTimeout = Duration(seconds: 10);
   final http.Client _client;
 
   Map<String, String> get _headers => {
@@ -28,25 +30,16 @@ class ProjectApi {
       };
 
   Future<List<Project>> getProjects() async {
-    try {
-      final response = await _client
-          .get(_baseUrl.resolve('/api/projects'), headers: _headers)
-          .timeout(const Duration(seconds: 3));
-      if (response.statusCode != 200) {
-        if (_isAuthFailure(response)) {
-          await _throwForResponse(response, 'Не удалось загрузить проекты');
-        }
-        return Project.demoProjects;
-      }
-      final json = jsonDecode(response.body) as List<dynamic>;
-      return json
-          .map((item) => Project.fromJson(item as Map<String, dynamic>))
-          .toList();
-    } on ApiException {
-      rethrow;
-    } catch (_) {
-      return Project.demoProjects;
+    final response = await _client
+        .get(apiUri('projects'), headers: _headers)
+        .timeout(const Duration(seconds: 3));
+    if (response.statusCode != 200) {
+      await _throwForResponse(response, 'Не удалось загрузить проекты');
     }
+    final json = jsonDecode(response.body) as List<dynamic>;
+    return json
+        .map((item) => Project.fromJson(item as Map<String, dynamic>))
+        .toList();
   }
 
   Future<bool> createApplication({
@@ -56,16 +49,20 @@ class ProjectApi {
     required String contacts,
   }) async {
     try {
-      final response = await _client.post(
-        _baseUrl.resolve('/api/projects/$projectId/applications'),
-        headers: _headers,
-        body: jsonEncode(
-            {'about': about, 'skills': skills, 'contacts': contacts}),
-      );
+      final response = await _client
+          .post(
+            apiUri('projects/$projectId/applications'),
+            headers: _headers,
+            body: jsonEncode(
+                {'about': about, 'skills': skills, 'contacts': contacts}),
+          )
+          .timeout(_submissionTimeout);
       if (response.statusCode != 201) {
         await _throwForResponse(response, 'Не удалось отправить заявку');
       }
       return true;
+    } on TimeoutException {
+      rethrow;
     } on ApiException {
       rethrow;
     } catch (_) {
@@ -74,14 +71,14 @@ class ProjectApi {
   }
 
   Future<List<Application>> getApplications() =>
-      _getApplications('/api/applications');
+      _getApplications('applications');
 
   Future<List<Application>> getMyApplications() =>
-      _getApplications('/api/users/me/applications');
+      _getApplications('users/me/applications');
 
   Future<List<Application>> _getApplications(String path) async {
     final response = await _client
-        .get(_baseUrl.resolve(path), headers: _headers)
+        .get(apiUri(path), headers: _headers)
         .timeout(const Duration(seconds: 5));
     if (response.statusCode != 200) {
       await _throwForResponse(response, 'Не удалось загрузить заявки');
@@ -94,7 +91,7 @@ class ProjectApi {
 
   Future<List<Project>> getMyProjects() async {
     final response = await _client
-        .get(_baseUrl.resolve('/api/users/me/projects'), headers: _headers)
+        .get(apiUri('users/me/projects'), headers: _headers)
         .timeout(const Duration(seconds: 5));
     if (response.statusCode != 200) {
       await _throwForResponse(response, 'Не удалось загрузить проекты');
@@ -114,23 +111,27 @@ class ProjectApi {
     int maxMembers = 4,
   }) async {
     try {
-      final response = await _client.post(
-        _baseUrl.resolve('/api/projects'),
-        headers: _headers,
-        body: jsonEncode({
-          'title': title,
-          'type': type,
-          'description': description,
-          'skills': skills,
-          'location': location,
-          'maxMembers': maxMembers,
-        }),
-      );
+      final response = await _client
+          .post(
+            apiUri('projects'),
+            headers: _headers,
+            body: jsonEncode({
+              'title': title,
+              'type': type,
+              'description': description,
+              'skills': skills,
+              'location': location,
+              'maxMembers': maxMembers,
+            }),
+          )
+          .timeout(_submissionTimeout);
       if (response.statusCode != 201) {
         await _throwForResponse(response, 'Не удалось создать проект');
       }
       return Project.fromJson(
           jsonDecode(response.body) as Map<String, dynamic>);
+    } on TimeoutException {
+      rethrow;
     } on ApiException {
       rethrow;
     } catch (_) {
@@ -142,7 +143,7 @@ class ProjectApi {
       {required int id, required String status}) async {
     try {
       final response = await _client.patch(
-        _baseUrl.resolve('/api/applications/$id/status'),
+        apiUri('applications/$id/status'),
         headers: _headers,
         body: jsonEncode({'status': status}),
       );
@@ -158,9 +159,6 @@ class ProjectApi {
   }
 
   void dispose() => _client.close();
-
-  bool _isAuthFailure(http.Response response) =>
-      response.statusCode == 401 || response.statusCode == 403;
 
   Future<Never> _throwForResponse(
       http.Response response, String fallbackMessage) async {

@@ -56,7 +56,7 @@ Implemented:
 - visible client errors for failed project/application/status operations;
 - retry actions for failed project/application loading;
 - automatic feed refresh after successful project creation;
-- preserved demo-project fallback when the backend is unavailable;
+- a feed error state with retry when the backend is unavailable;
 - documentation synchronized with the actual SharedPreferences/PostgreSQL architecture.
 - PostgreSQL-backed integration tests through Testcontainers for authentication, profile, projects, and applications;
 - integration coverage for duplicate registration, login/profile persistence, missing and invalid authentication, application ownership, forbidden status changes, and invalid status validation;
@@ -67,11 +67,11 @@ Current limitations:
 - profile editing is implemented for display name, about text, and comma-separated skills; profile fields remain intentionally MVP-sized;
 - expired or invalid JWTs are treated as anonymous requests by the backend; the client-side session recovery is implemented, but backend integration coverage for this path is still limited;
 - legacy demo projects created before authentication may have a null owner and cannot be used for owner-only application status changes;
-- production deployment configuration is not implemented yet;
+- production deployment requires a host and a public domain. See `docs/deployment.md`;
 - `ddl-auto: validate` is used with Flyway; the existing local database is baselined with `baseline-on-migrate`;
 - the database schema remains intentionally MVP-sized and does not yet include team membership, chat, or notifications.
 
-The authentication milestone, client error handling, Docker first-run flow, profile editing, basic web build validation, and PostgreSQL-backed integration testing are complete. The backend suite now contains 16 passing tests, including 3 Testcontainers/PostgreSQL integration tests. The next planned step is broader manual web/mobile UI validation, followed by production deployment configuration. Do not redesign the existing UI direction. When a listed block is finished, explicitly report that the block is complete to the user.
+The authentication milestone, client error handling, Docker first-run flow, profile editing, basic web build validation, and PostgreSQL-backed integration testing are complete. Broader manual web/mobile UI validation is the next planned step. Do not redesign the existing UI direction. When a listed block is finished, explicitly report that the block is complete to the user.
 
 The development environment is CachyOS/Arch Linux. The required tools are Flutter SDK, Java 21, and Maven. Chromium is optional because the Flutter web app can be run with `flutter run -d web-server` and opened in Firefox.
 
@@ -79,7 +79,7 @@ The development environment is CachyOS/Arch Linux. The required tools are Flutte
 
 The five application/profile fixes are complete: owners cannot apply to their own projects (UI and API); `/api/applications` lists only incoming applications to the current owner's projects; `/api/users/me/applications` lists only the current applicant's outgoing applications and decisions; `/api/users/me/projects` supplies the profile's own projects. New applications require `contacts` (nonblank, max 255); Flyway `V5__add_application_contacts.sql` preserves existing applications with nullable contacts. Contacts are visible only to the sender and project owner. Profile and incoming lists refresh when their tab opens; profile also offers manual refresh. Public profiles are not part of this change.
 
-Verified: 23 backend tests, including 6 PostgreSQL integration tests; 16 Flutter tests; clean Flutter analysis; successful web build; live three-user API smoke for permissions, private lists, contacts and owner acceptance. Broader manual UI validation is still in progress; production deployment remains the subsequent step. The follow-up fixes the Future-returning setState callbacks for incoming-list refresh and status changes; the create-project form now accepts an integer maxMembers >= 2 (including the author), default 4. Widget regressions cover decisions without an app reload, API errors, publication refresh, profile-name refresh and outgoing-application refresh.
+Verified: 23 backend tests, including 6 PostgreSQL integration tests; 16 Flutter tests; clean Flutter analysis; successful web build; live three-user API smoke for permissions, private lists, contacts and owner acceptance. Broader manual UI validation is still in progress. The follow-up fixes the Future-returning setState callbacks for incoming-list refresh and status changes; the create-project form now accepts an integer maxMembers >= 2 (including the author), default 4. Widget regressions cover decisions without an app reload, API errors, publication refresh, profile-name refresh and outgoing-application refresh.
 
 ## Design Status
 
@@ -98,6 +98,8 @@ Use these commands once modules are initialized:
 - `cd backend && mvn verify` — compile and verify the backend.
 
 For a local first run, use three terminals (or start Docker separately first):
+
+Set `POSTGRES_PASSWORD` in the Docker shell before running Compose. Set the same value as `DATABASE_PASSWORD` and supply a random `JWT_SECRET` in the backend shell.
 
 ```bash
 docker compose -f infrastructure/docker-compose.yml up -d

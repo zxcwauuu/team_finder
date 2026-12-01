@@ -104,7 +104,10 @@ class ProjectDetailsScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 28),
-                  if (isOwner)
+                  if (project.ownerId == null)
+                    const Text('У проекта нет владельца. Заявки недоступны',
+                        style: TextStyle(color: _TF.muted))
+                  else if (isOwner)
                     const Text('Это твой проект',
                         style: TextStyle(color: _TF.muted))
                   else
@@ -217,30 +220,35 @@ class _ApplicationSheetState extends State<_ApplicationSheet> {
                 controller: aboutController,
                 maxLines: 3,
                 decoration: const InputDecoration(
-                    labelText: 'Коротко о себе', filled: true),
+                    labelText: 'Коротко о себе',
+                    helperText: _storedTextHint,
+                    filled: true),
                 validator: (value) => value == null || value.trim().isEmpty
                     ? 'Расскажи немного о себе'
-                    : null),
+                    : _storedTextLengthError(value)),
             const SizedBox(height: 12),
             TextFormField(
                 controller: skillsController,
                 decoration: const InputDecoration(
-                    labelText: 'Твои навыки', filled: true),
+                    labelText: 'Твои навыки',
+                    helperText: _storedTextHint,
+                    filled: true),
                 validator: (value) => value == null || value.trim().isEmpty
                     ? 'Укажи хотя бы один навык'
-                    : null),
+                    : _storedTextLengthError(value)),
             const SizedBox(height: 12),
             TextFormField(
                 controller: contactsController,
-                maxLength: 255,
                 decoration: const InputDecoration(
                     labelText: 'Для связи',
                     hintText: 'Telegram, email или телефон',
-                    helperText: 'Контакты увидит владелец проекта',
+                    helperText:
+                        '$_storedTextHint\nКонтакты увидит владелец проекта',
+                    helperMaxLines: 2,
                     filled: true),
                 validator: (value) => value == null || value.trim().isEmpty
                     ? 'Укажи контакты для связи'
-                    : null),
+                    : _storedTextLengthError(value)),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: submitting
@@ -257,6 +265,9 @@ class _ApplicationSheetState extends State<_ApplicationSheet> {
                           skills: skillsController.text.trim(),
                           contacts: contactsController.text.trim(),
                         );
+                      } on TimeoutException {
+                        errorMessage =
+                            'Сервер не ответил вовремя. Проверь заявки в профиле перед повторной отправкой.';
                       } on ApiException catch (error) {
                         errorMessage = error.message;
                       }

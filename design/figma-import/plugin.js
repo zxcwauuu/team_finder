@@ -8,6 +8,17 @@ let page=figma.root.children.find(p=>p.name==='TeamFinder · System 03');
 if(page)throw new Error('Revision already exists; inspect before retry');
 page=figma.createPage();page.name='TeamFinder · System 03';await figma.setCurrentPageAsync(page);
 const C={bg:'0b0b0b',surface:'171717',elevated:'252525',ink:'f5f5f2',muted:'a6a6a6',line:'363636',lime:'c8f169'};
+const BRAND_SVG="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 512 512\"><path fill=\"#C8F169\" transform=\"translate(0 512) scale(1 -1)\" d=\"M271 367C262 374 250 374 241 367C199 329 192 281 192 256C192 231 199 183 241 145C250 138 262 138 271 145C313 183 320 231 320 256C320 281 313 329 271 367ZM193 152C186 150 178 149 171 149C112 149 64 197 64 256C64 315 112 363 171 363C178 363 186 362 193 360C201 372 212 384 225 395C208 401 190 405 171 405C88 405 21 338 21 256C21 174 88 107 171 107C190 107 208 111 225 117C212 128 201 140 193 152ZM341 405C322 405 304 401 287 395C300 384 311 372 319 360C326 362 334 363 341 363C400 363 448 315 448 256C448 197 400 149 341 149C334 149 326 150 319 152C311 140 300 128 287 117C304 111 322 107 341 107C424 107 491 174 491 256C491 338 424 405 341 405Z\"/></svg>";
+function brand(parent,w){
+ const row=box('Brand / TeamFinder',w,0,10,null,'HORIZONTAL');
+ row.counterAxisAlignItems='CENTER';
+ parent.appendChild(row);
+ const mark=figma.createNodeFromSvg(BRAND_SVG);
+ mark.name='Logo / join_inner_rounded';
+ row.appendChild(mark);
+ text(row,'teamfinder',20,C.ink,w-34,true);
+ return row;
+}
 function fill(h){return[{type:'SOLID',color:{r:parseInt(h.slice(0,2),16)/255,g:parseInt(h.slice(2,4),16)/255,b:parseInt(h.slice(4,6),16)/255}}]}
 function box(name,w,pad=0,gap=12,color=null,dir='VERTICAL'){
  const n=autoLayout(dir,{name,itemSpacing:gap});n.resize(w,48);n.counterAxisSizingMode='FIXED';n.primaryAxisSizingMode='AUTO';n.paddingLeft=n.paddingRight=n.paddingTop=n.paddingBottom=pad;n.fills=color?fill(color):[];return n;
@@ -30,7 +41,7 @@ async function card(parent,title,type,skills,where,w=342){const n=box('Project /
  text(n,'Создаём полезный продукт и ищем единомышленников в команду.',16,C.ink,inner);tags(n,skills,inner);line(n,inner);text(n,where,13,C.muted,inner);await button(n,'Подробнее',inner,true);return n;}
 function nav(parent,active,w=342){const n=box('Navigation',w,0,0,null,'HORIZONTAL');parent.appendChild(n);for(const label of ['Лента','Заявки','Создать','Профиль']){const col=box(label,w/4,4,4);n.appendChild(col);text(col,({'Лента':'⌂','Заявки':'♡','Создать':'+','Профиль':'♙'})[label],24,label===active?C.lime:C.muted,w/4-8);text(col,label,11,label===active?C.lime:C.muted,w/4-8);}return n;}
 let x=80,y=200;const frames=[];
-function screen(name){const n=box('Mobile / '+name,390,24,24,C.bg);n.cornerRadius=20;n.strokes=fill(C.line);n.strokeWeight=1;page.appendChild(n);n.x=x;n.y=y;x+=438;if(x>1900){x=80;y+=1320;}text(n,'↗  teamfinder',20,C.ink,342,true);frames.push(n);return n;}
+function screen(name){const n=box('Mobile / '+name,390,24,24,C.bg);n.cornerRadius=20;n.strokes=fill(C.line);n.strokeWeight=1;page.appendChild(n);n.x=x;n.y=y;x+=438;if(x>1900){x=80;y+=1320;}brand(n,342);frames.push(n);return n;}
 let f=screen('Feed');heading(f,'Проекты / Обзор','Найди свою\nкоманду');field(f,'Поиск проектов','Найти проект или навык');tags(f,['Все проекты','Хакатоны','Pet-проекты']);text(f,'Проекты рядом',24,C.ink,342,true);await card(f,'EcoTrack — умный город','Хакатон · 3 дня',['Flutter','UI/UX','Python'],'Москва · до 18 мая');await card(f,'StudyBuddy','Pet-проект',['Backend','Дизайн'],'Онлайн · без дедлайна');nav(f,'Лента');
 f=screen('Project Detail');text(f,'‹  Назад к проектам',14,C.muted);heading(f,'Хакатон · 3 дня','EcoTrack —\nумный город');text(f,'Москва · до 18 мая',14,C.muted);line(f,342);text(f,'О проекте',24);text(f,'Создаём сервис для отслеживания экологичных привычек жителей города. Ищем людей, которым интересно превратить идею в работающий прототип.');text(f,'Нам нужны',24);tags(f,['Flutter','UI/UX','Python']);text(f,'Команда',24);text(f,'2 из 4 участников · Мария и Анна',14,C.muted);await button(f,'Подать заявку',342);
 f=screen('Application');text(f,'‹  Назад к проекту',14,C.muted);heading(f,'Заявка в EcoTrack','Расскажи о себе');text(f,'Автор проекта поймёт, чем ты можешь быть полезен команде.',16,C.muted);field(f,'Коротко о себе','Кто ты и чем занимаешься?',342,true);field(f,'Твои навыки','Flutter, Figma, Python');await button(f,'Отправить заявку',342);
@@ -41,7 +52,7 @@ for(const register of [false,true]){f=screen(register?'Register':'Login');headin
 f=screen('Success');heading(f,'Заявка отправлена','Отличное начало');text(f,'✓',72,C.lime);text(f,'Статус заявки доступен в разделе «Заявки».');await button(f,'Перейти к заявкам',342);await button(f,'Вернуться в ленту',342,true);
 for(const error of [false,true]){f=screen(error?'Load Error':'Empty Results');heading(f,'Проекты / Обзор',error?'Не удалось загрузить проекты':'Проекты не найдены');text(f,error?'Проверь соединение и попробуй ещё раз.':'Измени запрос или выбери другой фильтр.',16,C.muted);if(error)await button(f,'Повторить',342);nav(f,'Лента');}
 const desktop=box('Desktop / Feed',1440,0,0,C.bg,'HORIZONTAL');page.appendChild(desktop);desktop.x=80;desktop.y=y+1400;
-const rail=box('Sidebar',232,24,24,C.bg);desktop.appendChild(rail);text(rail,'↗ teamfinder',22,C.ink,184,true);for(const l of ['Лента','Заявки','Создать','Профиль'])text(rail,l,16,l==='Лента'?C.lime:C.muted,184);
+const rail=box('Sidebar',232,24,24,C.bg);desktop.appendChild(rail);brand(rail,184);for(const l of ['Лента','Заявки','Создать','Профиль'])text(rail,l,16,l==='Лента'?C.lime:C.muted,184);
 const main=box('Workspace',1208,48,24);desktop.appendChild(main);heading(main,'Проекты / Обзор','Найди свою команду',1112);field(main,'Поиск проектов','Найти проект или навык',1112);tags(main,['Все проекты','Хакатоны','Pet-проекты'],1112);text(main,'Проекты рядом',24,C.ink,1112,true);const row=box('Project grid',1112,0,24,null,'HORIZONTAL');main.appendChild(row);await card(row,'EcoTrack — умный город','Хакатон · 3 дня',['Flutter','UI/UX','Python'],'Москва · до 18 мая',544);await card(row,'StudyBuddy','Pet-проект',['Backend','Дизайн'],'Онлайн · без дедлайна',544);
 const tokens=box('Foundations / Black White Lime',1440,48,24,C.surface);page.appendChild(tokens);tokens.x=80;tokens.y=desktop.y+1000;text(tokens,'TeamFinder / System 03',48,C.ink,1344,true);text(tokens,'Manrope · 400 / 500 · 90% neutral / 10% lime',24,C.muted,1344);const sw=box('Palette',1344,0,24,null,'HORIZONTAL');tokens.appendChild(sw);for(const [name,value]of Object.entries(C)){const c=box(name,168,16,12,value);sw.appendChild(c);text(c,name,14,['ink','lime'].includes(name)?C.bg:C.ink,136);text(c,'#'+value.toUpperCase(),13,['ink','lime'].includes(name)?C.bg:C.ink,136);}
 return {pageId:page.id,frames:frames.map(n=>({id:n.id,name:n.name,width:n.width,height:n.height})),desktopId:desktop.id,foundationsId:tokens.id,createdNodeIds:[page.id,...page.findAll(()=>true).map(n=>n.id)]};

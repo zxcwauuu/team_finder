@@ -82,6 +82,11 @@ void main() {
         expect(find.text(decision.$3), findsOneWidget);
         expect(find.text('На рассмотрении'), findsNothing);
         expect(loads, before + 1);
+        await selectTab(tester, 'Лента');
+        expect(
+            find.textContaining(
+                decision.$2 == 'ACCEPTED' ? '2/4 участника' : '1/4 участника'),
+            findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },
@@ -93,6 +98,14 @@ void main() {
                 if (request.url.path == '/api/applications') {
                   loads++;
                   return jsonResponse([application(storedStatus)]);
+                }
+                if (request.url.path == '/api/projects') {
+                  return jsonResponse([
+                    {
+                      ...project(4),
+                      'currentMembers': storedStatus == 'ACCEPTED' ? 2 : 1
+                    }
+                  ]);
                 }
                 return jsonResponse([]);
               }));
@@ -133,7 +146,12 @@ void main() {
   testWidgets(
       'team size validates and publication refreshes feed and own projects',
       (tester) async {
+    tester.view.physicalSize = const Size(800, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     int? savedSize;
+    var publishRequests = 0;
     await http.runWithClient(() async {
       await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
       await tester.pumpAndSettle();
@@ -142,8 +160,23 @@ void main() {
           widget is TextField && widget.decoration?.labelText == label);
       await tester.enterText(input('Название проекта'), 'Новый проект');
       await tester.enterText(input('Тип проекта'), 'Pet-проект');
-      await tester.enterText(input('Расскажи об идее'), 'Описание');
-      await tester.enterText(input('Какие навыки нужны?'), 'Dart');
+      await tester.enterText(input('Расскажи об идее'), '😀' * 256);
+      await tester.enterText(input('Какие навыки нужны?'), 'a' * 256);
+      await tester.ensureVisible(find.text('Опубликовать проект'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Опубликовать проект'));
+      await tester.pumpAndSettle();
+      expect(publishRequests, 0);
+      expect(
+          tester
+              .widget<TextField>(input('Расскажи об идее'))
+              .decoration
+              ?.errorText,
+          'До 255 символов');
+      expect(find.text('До 255 символов на навык'), findsOneWidget);
+      await tester.enterText(input('Расскажи об идее'), '😀' * 255);
+      await tester.enterText(
+          input('Какие навыки нужны?'), 'Dart, Dart, Flutter');
       final size = input('Количество участников');
       await tester.ensureVisible(size);
       expect(tester.widget<TextField>(size).controller!.text, '4');
@@ -176,7 +209,11 @@ void main() {
         () => MockClient((request) async {
               if (request.method == 'POST' &&
                   request.url.path == '/api/projects') {
-                savedSize = jsonDecode(request.body)['maxMembers'] as int;
+                publishRequests++;
+                final body = jsonDecode(request.body);
+                expect(body['description'], '😀' * 255);
+                expect(body['skills'], ['Dart', 'Flutter']);
+                savedSize = body['maxMembers'] as int;
                 return jsonResponse(project(savedSize!), 201);
               }
               if (request.url.path == '/api/projects' ||
@@ -253,9 +290,14 @@ void main() {
       await tester.pumpAndSettle();
       Finder input(String label) => find.byWidgetPredicate((widget) =>
           widget is TextField && widget.decoration?.labelText == label);
-      await tester.enterText(input('Коротко о себе'), 'Разработчик');
+      await tester.enterText(input('Коротко о себе'), '😀' * 256);
       await tester.enterText(input('Твои навыки'), 'Dart');
       await tester.enterText(input('Для связи'), '@member');
+      await tester.ensureVisible(find.text('Отправить заявку'));
+      await tester.tap(find.text('Отправить заявку'));
+      await tester.pumpAndSettle();
+      expect(submitted, isFalse);
+      await tester.enterText(input('Коротко о себе'), '😀' * 255);
       await tester.ensureVisible(find.text('Отправить заявку'));
       await tester.tap(find.text('Отправить заявку'));
       await tester.pumpAndSettle();
@@ -276,8 +318,10 @@ void main() {
     },
         () => MockClient((request) async {
               if (request.method == 'POST') {
-                expect(jsonDecode(request.body)['contacts'], '@member');
                 submitted = true;
+                final body = jsonDecode(request.body);
+                expect(body['about'], '😀' * 255);
+                expect(body['contacts'], '@member');
                 return jsonResponse(application('PENDING'), 201);
               }
               if (request.url.path == '/api/projects') {

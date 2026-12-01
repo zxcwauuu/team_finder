@@ -5,13 +5,14 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/auth_session.dart';
+import 'api_url.dart';
 
 class AuthService extends ChangeNotifier {
   AuthService._();
 
   static final instance = AuthService._();
-  static final _baseUrl = Uri.parse('http://localhost:8080/api');
   static const _sessionKey = 'teamfinder_auth_session';
+  static const _authTimeout = Duration(seconds: 10);
 
   AuthSession? session;
 
@@ -36,22 +37,29 @@ class AuthService extends ChangeNotifier {
       {required String email,
       required String password,
       required String displayName}) async {
-    final response = await http.post(
-      _baseUrl.resolve('/api/auth/register'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(
-          {'email': email, 'password': password, 'displayName': displayName}),
-    );
+    final response = await http
+        .post(
+          apiUri('auth/register'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'email': email,
+            'password': password,
+            'displayName': displayName
+          }),
+        )
+        .timeout(_authTimeout);
     return _saveResponse(response);
   }
 
   Future<AuthSession> login(
       {required String email, required String password}) async {
-    final response = await http.post(
-      _baseUrl.resolve('/api/auth/login'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'email': email, 'password': password}),
-    );
+    final response = await http
+        .post(
+          apiUri('auth/login'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'email': email, 'password': password}),
+        )
+        .timeout(_authTimeout);
     return _saveResponse(response);
   }
 
@@ -68,7 +76,7 @@ class AuthService extends ChangeNotifier {
     required List<String> skills,
   }) async {
     final response = await http.put(
-      _baseUrl.resolve('/api/users/me'),
+      apiUri('users/me'),
       headers: {'Content-Type': 'application/json', ...authHeaders},
       body: jsonEncode({
         'displayName': displayName,

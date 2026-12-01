@@ -3,21 +3,32 @@ package com.teamfinder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.teamfinder.application.ApplicationRepository;
+import com.teamfinder.project.ProjectEntity;
 import com.teamfinder.project.ProjectRepository;
 import com.teamfinder.user.UserRepository;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -47,12 +58,20 @@ class TeamFinderIntegrationTest {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("security.jwt.secret", () -> "integration-test-secret-that-is-long-enough-123456");
+    }
+
+    @BeforeAll
+    static void verifyFreshDatabaseHasNoDemoProjects(@Autowired ProjectRepository projectRepository) {
+        org.junit.jupiter.api.Assertions.assertEquals(0, projectRepository.count());
     }
 
     @BeforeEach
@@ -266,11 +285,158 @@ class TeamFinderIntegrationTest {
         mockMvc.perform(get("/api/users/me/applications")).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void rejectsApplicationsForLegacyProjectsWithoutAnOwner() throws Exception {
+        var project = projectRepository.save(new ProjectEntity(
+                "Legacy project", "Pet-project", "Demo", 1, 4,
+                "Description", java.util.List.of("Dart"), "Online", null, "Open"));
+        var applicant = registerAndGetToken("applicant@example.com", "Applicant");
+
+        mockMvc.perform(post("/api/projects/" + project.getId() + "/applications")
+                        .header("Authorization", bearer(applicant))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"about\":\"Developer\",\"skills\":\"Dart\",\"contacts\":\"@applicant\"}"))
+                .andExpect(status().isForbidden());
+        org.junit.jupiter.api.Assertions.assertEquals(0, applicationRepository.count());
+    }
+
+    @Test
+    void acceptsOnlyOneApplicationPerApplicantInApiAndDatabase() throws Exception {
+        var owner = registerAndGetToken("owner@example.com", "Owner");
+        var applicant = registerAndGetToken("applicant@example.com", "Applicant");
+        var project = createProject(owner, "Team");
+        var application = submitApplication(project, applicant).andExpect(status().isCreated()).andReturn();
+
+        submitApplication(project, applicant).andExpect(status().isConflict());
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update("""
+                insert into applications (project_id, applicant_user_id, applicant, about, skills, status)
+                select project_id, applicant_user_id, applicant, about, skills, status from applications where id = ?
+                """, idFrom(application)));
+        assertEquals(1, applicationRepository.count());
+    }
+
+    @Test
+    void reservesTheLastPlaceOnlyOnceAndReleasesItOnRejection() throws Exception {
+        var owner = registerAndGetToken("owner@example.com", "Owner");
+        var first = registerAndGetToken("first@example.com", "First");
+        var second = registerAndGetToken("second@example.com", "Second");
+        var project = createProject(owner, "Team", 2);
+        var firstApplication = idFrom(submitApplication(project, first).andExpect(status().isCreated()).andReturn());
+        var secondApplication = idFrom(submitApplication(project, second).andExpect(status().isCreated()).andReturn());
+        var start = new CyclicBarrier(2);
+
+        int firstStatus;
+        int secondStatus;
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var firstResult = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return changeStatus(firstApplication, owner, "ACCEPTED").andReturn().getResponse().getStatus();
+            });
+            var secondResult = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return changeStatus(secondApplication, owner, "ACCEPTED").andReturn().getResponse().getStatus();
+            });
+            firstStatus = firstResult.get(10, TimeUnit.SECONDS);
+            secondStatus = secondResult.get(10, TimeUnit.SECONDS);
+        }
+        assertEquals(200, Math.min(firstStatus, secondStatus));
+        assertEquals(409, Math.max(firstStatus, secondStatus));
+        var accepted = firstStatus == 200 ? firstApplication : secondApplication;
+        var pending = firstStatus == 200 ? secondApplication : firstApplication;
+        assertEquals("PENDING", applicationRepository.findById(pending).orElseThrow().getStatus());
+        changeStatus(accepted, owner, "ACCEPTED").andExpect(status().isOk());
+        mockMvc.perform(get("/api/projects")).andExpect(jsonPath("$[0].currentMembers").value(2));
+        changeStatus(accepted, owner, "REJECTED").andExpect(status().isOk());
+        changeStatus(accepted, owner, "REJECTED").andExpect(status().isOk());
+        mockMvc.perform(get("/api/projects")).andExpect(jsonPath("$[0].currentMembers").value(1));
+        changeStatus(pending, owner, "ACCEPTED").andExpect(status().isOk());
+        mockMvc.perform(get("/api/projects")).andExpect(jsonPath("$[0].currentMembers").value(2));
+    }
+
+    @Test
+    void projectTextLimitsMatchDatabaseAndRepeatedSkillsAreSavedOnce() throws Exception {
+        var owner = registerAndGetToken("owner@example.com", "Owner");
+        var boundary = "😀".repeat(255);
+        var request = objectMapper.createObjectNode()
+                .put("title", "Project").put("type", "Pet-project").put("description", boundary)
+                .put("location", "Online").put("maxMembers", 4);
+        request.putArray("skills").add("Dart").add(" Dart ").add("Flutter").add("Dart").add(boundary);
+
+        for (var field : java.util.List.of("title", "type", "description", "location", "deadline")) {
+            var invalid = request.deepCopy().put(field, boundary + "a");
+            mockMvc.perform(post("/api/projects")
+                            .header("Authorization", bearer(owner))
+                            .contentType(MediaType.APPLICATION_JSON).content(invalid.toString()))
+                    .andExpect(status().isBadRequest());
+        }
+        var invalidSkill = request.deepCopy();
+        invalidSkill.putArray("skills").add(boundary + "a");
+        mockMvc.perform(post("/api/projects")
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(invalidSkill.toString()))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/projects")
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.description").value(boundary))
+                .andExpect(jsonPath("$.skills.length()").value(3))
+                .andExpect(jsonPath("$.skills[0]").value("Dart"))
+                .andExpect(jsonPath("$.skills[1]").value("Flutter"))
+                .andExpect(jsonPath("$.skills[2]").value(boundary));
+        assertEquals(3, jdbcTemplate.queryForObject("select count(*) from project_skills", Integer.class));
+    }
+
+    @Test
+    void applicationTextLimitsMatchDatabase() throws Exception {
+        var owner = registerAndGetToken("owner@example.com", "Owner");
+        var applicant = registerAndGetToken("applicant@example.com", "Applicant");
+        var project = createProject(owner, "Project");
+        var boundary = "😀".repeat(255);
+        var request = objectMapper.createObjectNode().put("about", boundary)
+                .put("skills", boundary).put("contacts", boundary);
+
+        for (var field : java.util.List.of("about", "skills", "contacts")) {
+            var invalid = request.deepCopy().put(field, boundary + "a");
+            mockMvc.perform(post("/api/projects/" + project + "/applications")
+                            .header("Authorization", bearer(applicant))
+                            .contentType(MediaType.APPLICATION_JSON).content(invalid.toString()))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(post("/api/projects/" + project + "/applications")
+                        .header("Authorization", bearer(applicant))
+                        .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.about").value(boundary))
+                .andExpect(jsonPath("$.skills").value(boundary))
+                .andExpect(jsonPath("$.contacts").value(boundary));
+        assertEquals(1, applicationRepository.count());
+    }
+
+    private ResultActions submitApplication(long project, String applicant) throws Exception {
+        return mockMvc.perform(post("/api/projects/" + project + "/applications")
+                .header("Authorization", bearer(applicant))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"about\":\"Developer\",\"skills\":\"Dart\",\"contacts\":\"@applicant\"}"));
+    }
+
+    private ResultActions changeStatus(long application, String owner, String status) throws Exception {
+        return mockMvc.perform(patch("/api/applications/" + application + "/status")
+                .header("Authorization", bearer(owner))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"" + status + "\"}"));
+    }
+
     private long createProject(String token, String title) throws Exception {
+        return createProject(token, title, 4);
+    }
+
+    private long createProject(String token, String title, int maxMembers) throws Exception {
         return idFrom(mockMvc.perform(post("/api/projects")
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"" + title + "\",\"type\":\"Pet-project\",\"description\":\"Description\",\"skills\":[\"Dart\"],\"location\":\"Online\",\"maxMembers\":4}"))
+                        .content("{\"title\":\"" + title + "\",\"type\":\"Pet-project\",\"description\":\"Description\",\"skills\":[\"Dart\"],\"location\":\"Online\",\"maxMembers\":" + maxMembers + "}"))
                 .andExpect(status().isCreated()).andReturn());
     }
 

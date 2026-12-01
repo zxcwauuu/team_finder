@@ -3,14 +3,18 @@ package com.teamfinder.application;
 import com.teamfinder.config.JwtAuthenticationFilter;
 import com.teamfinder.config.SecurityConfig;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -21,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(ApplicationController.class)
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 @WithMockUser(username = "1")
+@ExtendWith(OutputCaptureExtension.class)
 class ApplicationControllerTest {
 
     @Autowired
@@ -47,6 +52,19 @@ class ApplicationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"about\":\"\",\"skills\":\"\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsLongContactsWithoutLoggingThem(CapturedOutput output) throws Exception {
+        var contactMarker = "private-contact@example.com";
+        var contacts = contactMarker + "x".repeat(255);
+        mockMvc.perform(post("/api/projects/1/applications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"about\":\"Flutter developer\",\"skills\":\"Dart\",\"contacts\":\"%s\"}"
+                                .formatted(contacts)))
+                .andExpect(status().isBadRequest());
+
+        assertThat(output.getAll()).doesNotContain(contactMarker);
     }
 
     @Test

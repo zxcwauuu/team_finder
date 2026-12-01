@@ -17,7 +17,10 @@ class _MainShellState extends State<_MainShell> {
   Widget build(BuildContext context) {
     final pages = [
       FeedScreen(key: feedKey, showNavigation: false),
-      _RequestsScreen(active: selectedIndex == 1),
+      _RequestsScreen(
+        active: selectedIndex == 1,
+        onStatusChanged: () => feedKey.currentState?.reload(),
+      ),
       _CreateProjectScreen(onCreated: () => feedKey.currentState?.reload()),
       _ProfileScreen(
           onLoggedOut: widget.onLoggedOut, active: selectedIndex == 3),
