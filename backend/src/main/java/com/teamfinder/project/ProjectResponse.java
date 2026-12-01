@@ -13,6 +13,7 @@ public record ProjectResponse(
         List<String> skills,
         String location,
         String deadline,
-        String status
+        String status,
+        Long ownerId
 ) {
 }

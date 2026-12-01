@@ -6,6 +6,8 @@ class Application {
     required this.about,
     required this.skills,
     required this.status,
+    this.contacts = '',
+    this.projectTitle = '',
   });
 
   factory Application.fromJson(Map<String, dynamic> json) {
@@ -16,6 +18,8 @@ class Application {
       about: json['about'] as String,
       skills: json['skills'] as String,
       status: json['status'] as String,
+      contacts: json['contacts'] as String? ?? '',
+      projectTitle: json['projectTitle'] as String? ?? 'Проект',
     );
   }
 
@@ -25,4 +29,13 @@ class Application {
   final String about;
   final String skills;
   final String status;
+  final String contacts;
+  final String projectTitle;
+
+  String get statusLabel => switch (status) {
+        'PENDING' => 'На рассмотрении',
+        'ACCEPTED' => 'Принята',
+        'REJECTED' => 'Отклонена',
+        _ => status,
+      };
 }

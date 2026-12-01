@@ -33,8 +33,8 @@ class ProjectControllerTest {
     @Test
     void returnsDemoProjects() throws Exception {
         when(projectStore.findAll()).thenReturn(List.of(
-                new ProjectResponse(1L, "EcoTrack — умный город", "Хакатон", "Мария К.", 2, 4, "Описание", List.of("Flutter"), "Москва", "18 мая", "Открыт"),
-                new ProjectResponse(2L, "StudyBuddy", "Pet-проект", "Илья П.", 1, 3, "Описание", List.of("Backend"), "Онлайн", null, "Открыт")
+                new ProjectResponse(1L, "EcoTrack — умный город", "Хакатон", "Мария К.", 2, 4, "Описание", List.of("Flutter"), "Москва", "18 мая", "Открыт", 1L),
+                new ProjectResponse(2L, "StudyBuddy", "Pet-проект", "Илья П.", 1, 3, "Описание", List.of("Backend"), "Онлайн", null, "Открыт", 1L)
         ));
         mockMvc.perform(get("/api/projects"))
                 .andExpect(status().isOk())
@@ -46,7 +46,7 @@ class ProjectControllerTest {
     void createsProject() throws Exception {
         when(projectStore.create(any(ProjectRequest.class), org.mockito.ArgumentMatchers.eq(1L))).thenReturn(
                 new ProjectResponse(3L, "New project", "Pet-проект", "Анна С.", 1, 4,
-                        "Описание", List.of("Flutter"), "Онлайн", null, "Открыт"));
+                        "Описание", List.of("Flutter"), "Онлайн", null, "Открыт", 1L));
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/projects")
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON)

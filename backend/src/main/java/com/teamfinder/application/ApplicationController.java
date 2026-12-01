@@ -18,7 +18,12 @@ public class ApplicationController {
 
     @GetMapping("/applications")
     public List<ApplicationResponse> getApplications(Authentication authentication) {
-        return applicationStore.findAll();
+        return applicationStore.findIncoming(currentUserId(authentication));
+    }
+
+    @GetMapping("/users/me/applications")
+    public List<ApplicationResponse> getMyApplications(Authentication authentication) {
+        return applicationStore.findOutgoing(currentUserId(authentication));
     }
 
     @PostMapping("/projects/{projectId}/applications")

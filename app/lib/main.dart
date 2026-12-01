@@ -7,6 +7,7 @@ import 'models/application.dart';
 import 'services/project_api.dart';
 import 'services/auth_service.dart';
 
+part 'theme.dart';
 part 'screens/shell.dart';
 part 'screens/secondary_screens.dart';
 part 'screens/project_details_screen.dart';
@@ -27,6 +28,7 @@ class _TeamFinderPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
     final curved = CurvedAnimation(
       parent: animation,
       curve: Curves.easeOutCubic,
@@ -60,24 +62,7 @@ class _TeamFinderAppState extends State<TeamFinderApp> {
     return MaterialApp(
       title: 'TeamFinder',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFC8F169),
-          brightness: Brightness.light,
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF5F5F2),
-        fontFamily: 'Inter',
-        useMaterial3: true,
-        pageTransitionsTheme: const PageTransitionsTheme(
-          builders: {
-            TargetPlatform.android: _TeamFinderPageTransitionsBuilder(),
-            TargetPlatform.iOS: _TeamFinderPageTransitionsBuilder(),
-            TargetPlatform.linux: _TeamFinderPageTransitionsBuilder(),
-            TargetPlatform.macOS: _TeamFinderPageTransitionsBuilder(),
-            TargetPlatform.windows: _TeamFinderPageTransitionsBuilder(),
-          },
-        ),
-      ),
+      theme: _TF.theme,
       home:
           widget.skipAuth ? _MainShell(onLoggedOut: () {}) : const _AuthGate(),
     );
@@ -190,8 +175,10 @@ class _FeedScreenState extends State<FeedScreen> {
               return matchesSearch && matchesFilter;
             }).toList();
             return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 100),
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 40),
               children: [
+                const _BrandWordmark(),
+                const SizedBox(height: 28),
                 _Header(),
                 const SizedBox(height: 22),
                 _SearchField(
@@ -205,8 +192,9 @@ class _FeedScreenState extends State<FeedScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Проекты рядом',
-                        style: Theme.of(context).textTheme.headlineSmall),
+                    Expanded(
+                        child: Text('Проекты рядом',
+                            style: Theme.of(context).textTheme.headlineSmall)),
                     TextButton(onPressed: () {}, child: const Text('Все')),
                   ],
                 ),
@@ -225,10 +213,17 @@ class _FeedScreenState extends State<FeedScreen> {
                           : 'Измени запрос или выбери другой фильтр.',
                       onRetry: snapshot.hasError ? reload : null)
                 else
-                  ...visibleProjects.map((project) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _ProjectCard(project: project),
-                      )),
+                  LayoutBuilder(builder: (context, constraints) {
+                    final columns = constraints.maxWidth >= 900 ? 2 : 1;
+                    final width =
+                        (constraints.maxWidth - (columns - 1) * 16) / columns;
+                    return Wrap(spacing: 16, runSpacing: 16, children: [
+                      for (final project in visibleProjects)
+                        SizedBox(
+                            width: width,
+                            child: _ProjectCard(project: project)),
+                    ]);
+                  }),
               ],
             );
           },
@@ -254,20 +249,23 @@ class _Header extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(
+        Expanded(
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('ДОБРОЕ УТРО, ${name.toUpperCase()}',
+            Text('Проекты / $name',
                 style: Theme.of(context).textTheme.labelSmall),
             const SizedBox(height: 4),
             Text('Найди свою\nкоманду',
                 style: Theme.of(context).textTheme.displaySmall),
           ],
-        ),
+        )),
+        const SizedBox(width: 16),
         CircleAvatar(
           radius: 21,
-          backgroundColor: Color(0xFFC8F169),
-          child: Text(initials, style: TextStyle(fontWeight: FontWeight.w800)),
+          backgroundColor: _TF.elevated,
+          foregroundColor: _TF.text,
+          child: Text(initials, style: TextStyle(fontWeight: FontWeight.w500)),
         ),
       ],
     );
@@ -288,14 +286,14 @@ class _SearchField extends StatelessWidget {
         prefixIcon: const Icon(Icons.search),
         suffixIcon: const Icon(Icons.tune),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: _TF.surface,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFE5E5E1)),
+          borderSide: const BorderSide(color: _TF.line),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFE5E5E1)),
+          borderSide: const BorderSide(color: _TF.line),
         ),
       ),
     );
@@ -317,24 +315,19 @@ class _FilterChipsState extends State<_FilterChips> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (var index = 0; index < labels.length; index++) ...[
-            ChoiceChip(
-              label: Text(labels[index]),
-              selected: widget.selected == index,
-              onSelected: (_) => widget.onSelected(index),
-              selectedColor: const Color(0xFFC8F169),
-              backgroundColor: Colors.white,
-              side: const BorderSide(color: Color(0xFFE5E5E1)),
-            ),
-            if (index < labels.length - 1) const SizedBox(width: 8),
-          ],
-        ],
-      ),
-    );
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      for (var index = 0; index < labels.length; index++)
+        ChoiceChip(
+          label: Text(labels[index]),
+          selected: widget.selected == index,
+          onSelected: (_) => widget.onSelected(index),
+          selectedColor: _TF.elevated,
+          backgroundColor: _TF.surface,
+          side:
+              BorderSide(color: widget.selected == index ? _TF.lime : _TF.line),
+          showCheckmark: false,
+        ),
+    ]);
   }
 }
 
@@ -347,13 +340,13 @@ class _ProjectCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       elevation: 0,
-      color: Colors.white,
+      color: _TF.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(19),
-        side: const BorderSide(color: Color(0xFFE5E5E1)),
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: _TF.line),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(17),
+        padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -371,8 +364,8 @@ class _ProjectCard extends StatelessWidget {
                           style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 3),
                       Text('Автор: ${project.author} · ${project.members}',
-                          style: const TextStyle(
-                              color: Color(0xFF737373), fontSize: 12)),
+                          style:
+                              const TextStyle(color: _TF.muted, fontSize: 13)),
                     ],
                   ),
                 ),
@@ -381,7 +374,7 @@ class _ProjectCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(project.description,
-                style: const TextStyle(color: Color(0xFF737373), fontSize: 13)),
+                style: const TextStyle(color: _TF.text, fontSize: 16)),
             const SizedBox(height: 12),
             Wrap(
               spacing: 6,
@@ -390,21 +383,21 @@ class _ProjectCard extends StatelessWidget {
                   .map((skill) => Chip(
                         label: Text(skill),
                         labelStyle: const TextStyle(
-                            fontSize: 11, fontWeight: FontWeight.w700),
-                        backgroundColor: Color(0xFFEFF9D8),
+                            fontSize: 13, fontWeight: FontWeight.w500),
+                        backgroundColor: _TF.elevated,
                         side: BorderSide.none,
                         padding: EdgeInsets.zero,
                       ))
                   .toList(),
             ),
             const Divider(height: 25),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 16,
+              runSpacing: 12,
               children: [
-                Flexible(
-                    child: Text(project.location,
-                        style: const TextStyle(
-                            color: Color(0xFF737373), fontSize: 11))),
+                Text(project.location,
+                    style: const TextStyle(color: _TF.muted, fontSize: 13)),
                 FilledButton(
                   onPressed: () => Navigator.of(context).push(
                     PageRouteBuilder<void>(
@@ -449,12 +442,12 @@ class _StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-          color: const Color(0xFFC8F169),
-          borderRadius: BorderRadius.circular(8)),
+          color: _TF.surface, borderRadius: BorderRadius.circular(8)),
       child: const Padding(
         padding: EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        child: Text('Открыт',
-            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+        child: Text('• Открыт',
+            style: TextStyle(
+                color: _TF.lime, fontSize: 13, fontWeight: FontWeight.w500)),
       ),
     );
   }
@@ -568,12 +561,12 @@ class _TeamFinderLoaderState extends State<_TeamFinderLoader>
               const SizedBox(height: 18),
               const Text(
                 'Собираем твою команду',
-                style: TextStyle(fontWeight: FontWeight.w700),
+                style: TextStyle(fontWeight: FontWeight.w500),
               ),
               const SizedBox(height: 6),
               const Text(
                 'Подожди немного',
-                style: TextStyle(color: Color(0xFF737373), fontSize: 12),
+                style: TextStyle(color: _TF.muted, fontSize: 13),
               ),
             ],
           ],

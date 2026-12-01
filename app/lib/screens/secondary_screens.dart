@@ -1,7 +1,9 @@
 part of '../main.dart';
 
 class _RequestsScreen extends StatefulWidget {
-  const _RequestsScreen();
+  const _RequestsScreen({required this.active});
+
+  final bool active;
 
   @override
   State<_RequestsScreen> createState() => _RequestsScreenState();
@@ -16,15 +18,23 @@ class _RequestsScreenState extends State<_RequestsScreen> {
     applicationsFuture = ProjectApi().getApplications();
   }
 
+  @override
+  void didUpdateWidget(covariant _RequestsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) reload();
+  }
+
   void reload() {
-    setState(() => applicationsFuture = ProjectApi().getApplications());
+    setState(() {
+      applicationsFuture = ProjectApi().getApplications();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return _SectionPage(
-      eyebrow: 'МОИ ПРОЕКТЫ',
-      title: 'Заявки',
+      eyebrow: 'Команда / Отклики',
+      title: 'Входящие заявки',
       child: FutureBuilder<List<Application>>(
         future: applicationsFuture,
         builder: (context, snapshot) {
@@ -39,14 +49,21 @@ class _RequestsScreenState extends State<_RequestsScreen> {
               onRetry: reload,
             );
           }
-          if (applications.isEmpty) return const _EmptyState();
+          if (applications.isEmpty) {
+            return const _EmptyState(
+              message: 'Входящих заявок пока нет',
+              hint: 'Здесь появятся отклики на твои проекты.',
+            );
+          }
           return Column(
             children: applications
-                .map((application) => _RequestCard(
-                      application: application,
-                      onStatusChanged: () => setState(() =>
-                          applicationsFuture = ProjectApi().getApplications()),
-                    ))
+                .map((application) => Card(
+                    child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: _RequestCard(
+                          application: application,
+                          onStatusChanged: reload,
+                        ))))
                 .toList(),
           );
         },
@@ -71,6 +88,7 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
   final descriptionController = TextEditingController();
   final skillsController = TextEditingController();
   final locationController = TextEditingController(text: 'Онлайн');
+  final maxMembersController = TextEditingController(text: '4');
   var submitting = false;
 
   @override
@@ -80,13 +98,14 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
     descriptionController.dispose();
     skillsController.dispose();
     locationController.dispose();
+    maxMembersController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return _SectionPage(
-      eyebrow: 'НОВЫЙ ПРОЕКТ',
+      eyebrow: 'Проекты / Публикация',
       title: 'Собери\nсвою команду',
       child: Form(
         key: formKey,
@@ -102,6 +121,22 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
             _requiredField(skillsController, 'Какие навыки нужны?'),
             const SizedBox(height: 18),
             _requiredField(locationController, 'Где проходит проект?'),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: maxMembersController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Количество участников',
+                helperText: 'Включая автора проекта · минимум 2',
+                filled: true,
+              ),
+              validator: (value) {
+                final count = int.tryParse(value?.trim() ?? '');
+                return count == null || count < 2
+                    ? 'Укажи целое число от 2'
+                    : null;
+              },
+            ),
             const SizedBox(height: 18),
             FilledButton(
                 onPressed: submitting ? null : _submit,
@@ -112,7 +147,8 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
                           key: ValueKey('create-progress'),
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2.2),
+                          child: CircularProgressIndicator(
+                              color: _TF.background, strokeWidth: 2.2),
                         )
                       : const Text(
                           'Опубликовать проект',
@@ -151,6 +187,7 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
             .where((skill) => skill.isNotEmpty)
             .toList(),
         location: locationController.text.trim(),
+        maxMembers: int.parse(maxMembersController.text.trim()),
       );
     } on ApiException catch (error) {
       errorMessage = error.message;
@@ -170,7 +207,9 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
 }
 
 class _ProfileScreen extends StatefulWidget {
-  const _ProfileScreen({required this.onLoggedOut});
+  const _ProfileScreen({required this.onLoggedOut, required this.active});
+
+  final bool active;
 
   final VoidCallback onLoggedOut;
 
@@ -184,6 +223,8 @@ class _ProfileScreenState extends State<_ProfileScreen> {
   late final TextEditingController aboutController;
   late final TextEditingController skillsController;
   var saving = false;
+  late Future<List<Project>> projectsFuture;
+  late Future<List<Application>> applicationsFuture;
 
   @override
   void initState() {
@@ -194,6 +235,20 @@ class _ProfileScreenState extends State<_ProfileScreen> {
     aboutController = TextEditingController(text: user?.about ?? '');
     skillsController =
         TextEditingController(text: user?.skills.join(', ') ?? '');
+    _loadActivity();
+  }
+
+  void _loadActivity() {
+    projectsFuture = ProjectApi().getMyProjects();
+    applicationsFuture = ProjectApi().getMyApplications();
+  }
+
+  void _reloadActivity() => setState(_loadActivity);
+
+  @override
+  void didUpdateWidget(covariant _ProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _reloadActivity();
   }
 
   @override
@@ -206,10 +261,9 @@ class _ProfileScreenState extends State<_ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = AuthService.instance.session?.user;
     return _SectionPage(
-      eyebrow: 'МОЙ ПРОФИЛЬ',
-      title: 'Привет,\n${user?.displayName ?? 'Анна'}',
+      eyebrow: 'Аккаунт / Профиль',
+      title: 'Мой профиль',
       child: Form(
         key: formKey,
         child: Column(
@@ -245,7 +299,8 @@ class _ProfileScreenState extends State<_ProfileScreen> {
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2.2))
+                      child: CircularProgressIndicator(
+                          color: _TF.background, strokeWidth: 2.2))
                   : const Text('Сохранить профиль'),
             ),
             const SizedBox(height: 10),
@@ -256,6 +311,67 @@ class _ProfileScreenState extends State<_ProfileScreen> {
               },
               icon: const Icon(Icons.logout),
               label: const Text('Выйти из аккаунта'),
+            ),
+            const SizedBox(height: 28),
+            TextButton.icon(
+              onPressed: _reloadActivity,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Обновить списки'),
+            ),
+            const _DetailSectionTitle(title: 'Мои проекты'),
+            FutureBuilder<List<Project>>(
+              future: projectsFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: _TeamFinderLoader(compact: true));
+                }
+                if (snapshot.hasError) {
+                  return _EmptyState(
+                      message: 'Не удалось загрузить проекты',
+                      hint: 'Попробуй ещё раз.',
+                      onRetry: _reloadActivity);
+                }
+                final projects = snapshot.data ?? const <Project>[];
+                if (projects.isEmpty) {
+                  return const _EmptyState(
+                      message: 'У тебя пока нет проектов',
+                      hint: 'Создай проект, чтобы собрать команду.');
+                }
+                return Column(children: [
+                  for (final project in projects)
+                    Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _ProjectCard(project: project)),
+                ]);
+              },
+            ),
+            const _DetailSectionTitle(title: 'Мои заявки'),
+            const Text('Этот список виден только тебе',
+                style: TextStyle(color: _TF.muted)),
+            const SizedBox(height: 12),
+            FutureBuilder<List<Application>>(
+              future: applicationsFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: _TeamFinderLoader(compact: true));
+                }
+                if (snapshot.hasError) {
+                  return _EmptyState(
+                      message: 'Не удалось загрузить заявки',
+                      hint: 'Попробуй ещё раз.',
+                      onRetry: _reloadActivity);
+                }
+                final applications = snapshot.data ?? const <Application>[];
+                if (applications.isEmpty) return const _EmptyState();
+                return Column(children: [
+                  for (final application in applications)
+                    Card(
+                        child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: _RequestCard(
+                                application: application, canManage: false))),
+                ]);
+              },
             ),
           ],
         ),
@@ -299,9 +415,14 @@ class _SectionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
+        child: Center(
+            child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 800),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 22, 20, 100),
+        padding: const EdgeInsets.fromLTRB(24, 28, 24, 40),
         children: [
+          const _BrandWordmark(),
+          const SizedBox(height: 32),
           Text(eyebrow, style: Theme.of(context).textTheme.labelSmall),
           const SizedBox(height: 4),
           Text(title, style: Theme.of(context).textTheme.displaySmall),
@@ -309,28 +430,38 @@ class _SectionPage extends StatelessWidget {
           child,
         ],
       ),
-    );
+    )));
   }
 }
 
 class _RequestCard extends StatelessWidget {
   const _RequestCard(
-      {required this.application, required this.onStatusChanged});
+      {required this.application, this.onStatusChanged, this.canManage = true});
 
   final Application application;
-  final VoidCallback onStatusChanged;
+  final VoidCallback? onStatusChanged;
+  final bool canManage;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 8),
-      leading: const CircleAvatar(
-          backgroundColor: Color(0xFFC8F169), child: Text('АС')),
-      title: Text(application.applicant),
-      subtitle: Text('${application.skills}\n${application.about}'),
-      isThreeLine: true,
-      trailing: application.status == 'PENDING'
-          ? PopupMenuButton<String>(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(application.projectTitle,
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 6),
+        if (canManage) Text(application.applicant),
+        Text(application.skills),
+        const SizedBox(height: 6),
+        Text(application.about),
+        const SizedBox(height: 8),
+        SelectableText(application.contacts.isEmpty
+            ? 'Контакты не указаны в старой заявке'
+            : 'Для связи: ${application.contacts}'),
+        Row(children: [
+          Expanded(child: Text(application.statusLabel)),
+          if (canManage && application.status == 'PENDING')
+            PopupMenuButton<String>(
               onSelected: (status) async {
                 var updated = false;
                 String? errorMessage;
@@ -342,7 +473,7 @@ class _RequestCard extends StatelessWidget {
                 }
                 if (!context.mounted) return;
                 if (updated) {
-                  onStatusChanged();
+                  onStatusChanged?.call();
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                       content: Text(errorMessage ??
@@ -353,8 +484,9 @@ class _RequestCard extends StatelessWidget {
                 PopupMenuItem(value: 'ACCEPTED', child: Text('Принять')),
                 PopupMenuItem(value: 'REJECTED', child: Text('Отклонить')),
               ],
-            )
-          : Text(application.status),
+            ),
+        ]),
+      ],
     );
   }
 }
@@ -375,7 +507,7 @@ class _EmptyState extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-          border: Border.all(color: const Color(0xFFE5E5E1)),
+          border: Border.all(color: _TF.line),
           borderRadius: BorderRadius.circular(18)),
       child: Column(children: [
         const Icon(Icons.inbox_outlined, size: 32),
@@ -383,7 +515,7 @@ class _EmptyState extends StatelessWidget {
         Text(message),
         Text(hint,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xFF737373))),
+            style: const TextStyle(color: _TF.muted)),
         if (onRetry != null)
           TextButton(onPressed: onRetry, child: const Text('Повторить'))
       ]),
@@ -403,23 +535,26 @@ class _ProfileHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: const Color(0xFFE5E5E1)),
+          color: _TF.surface,
+          border: Border.all(color: _TF.line),
           borderRadius: BorderRadius.circular(18)),
       child: Row(children: [
         CircleAvatar(
             radius: 31,
-            backgroundColor: Color(0xFFC8F169),
+            backgroundColor: _TF.elevated,
+            foregroundColor: _TF.text,
             child:
-                Text(initials, style: TextStyle(fontWeight: FontWeight.w800))),
+                Text(initials, style: TextStyle(fontWeight: FontWeight.w500))),
         const SizedBox(width: 13),
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(name,
               style:
-                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
           const Text('Пользователь TeamFinder',
-              style: TextStyle(color: Color(0xFF737373)))
-        ])
+              style: TextStyle(color: _TF.muted))
+        ]))
       ]),
     );
   }

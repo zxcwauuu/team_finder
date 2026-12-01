@@ -8,11 +8,13 @@ class Project {
     required this.description,
     required this.skills,
     required this.location,
+    this.ownerId,
   });
 
   factory Project.fromJson(Map<String, dynamic> json) {
     return Project(
       id: json['id'] as int,
+      ownerId: json['ownerId'] as int?,
       title: json['title'] as String,
       type: json['type'] as String,
       author: json['author'] as String,
@@ -26,6 +28,7 @@ class Project {
   }
 
   final int id;
+  final int? ownerId;
   final String title;
   final String type;
   final String author;

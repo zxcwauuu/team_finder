@@ -8,7 +8,7 @@ import java.util.List;
 import org.springframework.security.core.Authentication;
 
 @RestController
-@RequestMapping("/api/projects")
+@RequestMapping("/api")
 public class ProjectController {
     private final ProjectStore projectStore;
 
@@ -16,12 +16,17 @@ public class ProjectController {
         this.projectStore = projectStore;
     }
 
-    @GetMapping
+    @GetMapping("/projects")
     public List<ProjectResponse> getProjects() {
         return projectStore.findAll();
     }
 
-    @PostMapping
+    @GetMapping("/users/me/projects")
+    public List<ProjectResponse> getMyProjects(Authentication authentication) {
+        return projectStore.findByOwner(currentUserId(authentication));
+    }
+
+    @PostMapping("/projects")
     @ResponseStatus(HttpStatus.CREATED)
     public ProjectResponse createProject(@Valid @RequestBody ProjectRequest request,
                                          Authentication authentication) {

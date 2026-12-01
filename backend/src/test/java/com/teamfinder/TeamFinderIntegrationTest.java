@@ -147,14 +147,14 @@ class TeamFinderIntegrationTest {
                         .header("Authorization", bearer(applicantToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"about":"Flutter developer","skills":"Dart, Flutter"}
+                                {"about":"Flutter developer","skills":"Dart, Flutter","contacts":"@applicant"}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andReturn();
         var applicationId = idFrom(application);
 
-        mockMvc.perform(get("/api/applications")
+        mockMvc.perform(get("/api/users/me/applications")
                         .header("Authorization", bearer(applicantToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].projectId").value(projectId))
@@ -178,6 +178,100 @@ class TeamFinderIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"WAITING\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsApplicationToOwnProject() throws Exception {
+        var owner = registerAndGetToken("owner@example.com", "Owner");
+        var projectId = createProject(owner, "Own project");
+        mockMvc.perform(post("/api/projects/" + projectId + "/applications")
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"about\":\"Developer\",\"skills\":\"Dart\",\"contacts\":\"@owner\"}"))
+                .andExpect(status().isForbidden());
+        org.junit.jupiter.api.Assertions.assertEquals(0, applicationRepository.count());
+    }
+
+    @Test
+    void requiresNonBlankContactsAndExistingProject() throws Exception {
+        var owner = registerAndGetToken("owner@example.com", "Owner");
+        var applicant = registerAndGetToken("applicant@example.com", "Applicant");
+        var projectId = createProject(owner, "Project");
+        for (var body : java.util.List.of(
+                "{\"about\":\"Developer\",\"skills\":\"Dart\"}",
+                "{\"about\":\"Developer\",\"skills\":\"Dart\",\"contacts\":null}",
+                "{\"about\":\"Developer\",\"skills\":\"Dart\",\"contacts\":\"   \"}")) {
+            mockMvc.perform(post("/api/projects/" + projectId + "/applications")
+                            .header("Authorization", bearer(applicant))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(post("/api/projects/999999/applications")
+                        .header("Authorization", bearer(applicant))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"about\":\"Developer\",\"skills\":\"Dart\",\"contacts\":\"@applicant\"}"))
+                .andExpect(status().isNotFound());
+        org.junit.jupiter.api.Assertions.assertEquals(0, applicationRepository.count());
+    }
+
+    @Test
+    void separatesPrivateOutgoingAndOwnerInboxAndTracksDecisions() throws Exception {
+        var owner = registerAndGetToken("owner@example.com", "Owner");
+        var applicant = registerAndGetToken("applicant@example.com", "Applicant");
+        var stranger = registerAndGetToken("stranger@example.com", "Stranger");
+        var projectId = createProject(owner, "Owner project");
+        createProject(stranger, "Other project");
+        var created = mockMvc.perform(post("/api/projects/" + projectId + "/applications")
+                        .header("Authorization", bearer(applicant))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"about\":\"Developer\",\"skills\":\"Dart\",\"contacts\":\"  @applicant  \"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.contacts").value("@applicant"))
+                .andExpect(jsonPath("$.projectTitle").value("Owner project"))
+                .andReturn();
+        var applicationId = idFrom(created);
+        mockMvc.perform(get("/api/applications").header("Authorization", bearer(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].contacts").value("@applicant"));
+        for (var token : java.util.List.of(applicant, stranger)) {
+            mockMvc.perform(get("/api/applications").header("Authorization", bearer(token)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        }
+        for (var token : java.util.List.of(owner, stranger)) {
+            mockMvc.perform(get("/api/users/me/applications").header("Authorization", bearer(token)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        }
+        mockMvc.perform(get("/api/users/me/projects").header("Authorization", bearer(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(projectId))
+                .andExpect(jsonPath("$[0].ownerId").isNumber());
+        mockMvc.perform(get("/api/users/me/projects").header("Authorization", bearer(applicant)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        for (var decision : java.util.List.of("ACCEPTED", "REJECTED")) {
+            mockMvc.perform(patch("/api/applications/" + applicationId + "/status")
+                            .header("Authorization", bearer(stranger))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"status\":\"" + decision + "\"}"))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(patch("/api/applications/" + applicationId + "/status")
+                            .header("Authorization", bearer(owner))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"status\":\"" + decision + "\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(decision));
+            mockMvc.perform(get("/api/users/me/applications").header("Authorization", bearer(applicant)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].status").value(decision));
+        }
+        mockMvc.perform(get("/api/users/me/projects")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/users/me/applications")).andExpect(status().isUnauthorized());
+    }
+
+    private long createProject(String token, String title) throws Exception {
+        return idFrom(mockMvc.perform(post("/api/projects")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"" + title + "\",\"type\":\"Pet-project\",\"description\":\"Description\",\"skills\":[\"Dart\"],\"location\":\"Online\",\"maxMembers\":4}"))
+                .andExpect(status().isCreated()).andReturn());
     }
 
     private String registerAndGetToken(String email, String displayName) throws Exception {

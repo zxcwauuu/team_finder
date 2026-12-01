@@ -20,6 +20,7 @@ public class ApplicationEntity {
     private String about;
     private String skills;
     private String status;
+    private String contacts;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "applicant_user_id")
@@ -49,5 +50,7 @@ public class ApplicationEntity {
     public String getSkills() { return skills; }
     public String getStatus() { return status; }
     public com.teamfinder.user.UserEntity getApplicantUser() { return applicantUser; }
+    public String getContacts() { return contacts; }
+    public void setContacts(String contacts) { this.contacts = contacts; }
     public void setStatus(String status) { this.status = status; }
 }

@@ -53,12 +53,14 @@ class ProjectApi {
     required int projectId,
     required String about,
     required String skills,
+    required String contacts,
   }) async {
     try {
       final response = await _client.post(
         _baseUrl.resolve('/api/projects/$projectId/applications'),
         headers: _headers,
-        body: jsonEncode({'about': about, 'skills': skills}),
+        body: jsonEncode(
+            {'about': about, 'skills': skills, 'contacts': contacts}),
       );
       if (response.statusCode != 201) {
         await _throwForResponse(response, 'Не удалось отправить заявку');
@@ -71,26 +73,36 @@ class ProjectApi {
     }
   }
 
-  Future<List<Application>> getApplications() async {
-    try {
-      final response = await _client
-          .get(_baseUrl.resolve('/api/applications'), headers: _headers)
-          .timeout(const Duration(seconds: 3));
-      if (response.statusCode != 200) {
-        if (_isAuthFailure(response)) {
-          await _throwForResponse(response, 'Не удалось загрузить заявки');
-        }
-        return const [];
-      }
-      final json = jsonDecode(response.body) as List<dynamic>;
-      return json
-          .map((item) => Application.fromJson(item as Map<String, dynamic>))
-          .toList();
-    } on ApiException {
-      rethrow;
-    } catch (_) {
-      return const [];
+  Future<List<Application>> getApplications() =>
+      _getApplications('/api/applications');
+
+  Future<List<Application>> getMyApplications() =>
+      _getApplications('/api/users/me/applications');
+
+  Future<List<Application>> _getApplications(String path) async {
+    final response = await _client
+        .get(_baseUrl.resolve(path), headers: _headers)
+        .timeout(const Duration(seconds: 5));
+    if (response.statusCode != 200) {
+      await _throwForResponse(response, 'Не удалось загрузить заявки');
     }
+    final json = jsonDecode(response.body) as List<dynamic>;
+    return json
+        .map((item) => Application.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<Project>> getMyProjects() async {
+    final response = await _client
+        .get(_baseUrl.resolve('/api/users/me/projects'), headers: _headers)
+        .timeout(const Duration(seconds: 5));
+    if (response.statusCode != 200) {
+      await _throwForResponse(response, 'Не удалось загрузить проекты');
+    }
+    final json = jsonDecode(response.body) as List<dynamic>;
+    return json
+        .map((item) => Project.fromJson(item as Map<String, dynamic>))
+        .toList();
   }
 
   Future<Project?> createProject({

@@ -1,4 +1,4 @@
-# Repository Guidelines
+``# Repository Guidelines
 
 ## Project Structure & Module Organization
 
@@ -74,6 +74,12 @@ Current limitations:
 The authentication milestone, client error handling, Docker first-run flow, profile editing, basic web build validation, and PostgreSQL-backed integration testing are complete. The backend suite now contains 16 passing tests, including 3 Testcontainers/PostgreSQL integration tests. The next planned step is broader manual web/mobile UI validation, followed by production deployment configuration. Do not redesign the existing UI direction. When a listed block is finished, explicitly report that the block is complete to the user.
 
 The development environment is CachyOS/Arch Linux. The required tools are Flutter SDK, Java 21, and Maven. Chromium is optional because the Flutter web app can be run with `flutter run -d web-server` and opened in Firefox.
+
+## Manual validation follow-up — 2026-12-01
+
+The five application/profile fixes are complete: owners cannot apply to their own projects (UI and API); `/api/applications` lists only incoming applications to the current owner's projects; `/api/users/me/applications` lists only the current applicant's outgoing applications and decisions; `/api/users/me/projects` supplies the profile's own projects. New applications require `contacts` (nonblank, max 255); Flyway `V5__add_application_contacts.sql` preserves existing applications with nullable contacts. Contacts are visible only to the sender and project owner. Profile and incoming lists refresh when their tab opens; profile also offers manual refresh. Public profiles are not part of this change.
+
+Verified: 23 backend tests, including 6 PostgreSQL integration tests; 16 Flutter tests; clean Flutter analysis; successful web build; live three-user API smoke for permissions, private lists, contacts and owner acceptance. Broader manual UI validation is still in progress; production deployment remains the subsequent step. The follow-up fixes the Future-returning setState callbacks for incoming-list refresh and status changes; the create-project form now accepts an integer maxMembers >= 2 (including the author), default 4. Widget regressions cover decisions without an app reload, API errors, publication refresh, profile-name refresh and outgoing-application refresh.
 
 ## Design Status
 

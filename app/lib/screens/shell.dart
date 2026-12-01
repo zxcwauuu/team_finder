@@ -17,17 +17,56 @@ class _MainShellState extends State<_MainShell> {
   Widget build(BuildContext context) {
     final pages = [
       FeedScreen(key: feedKey, showNavigation: false),
-      const _RequestsScreen(),
+      _RequestsScreen(active: selectedIndex == 1),
       _CreateProjectScreen(onCreated: () => feedKey.currentState?.reload()),
-      _ProfileScreen(onLoggedOut: widget.onLoggedOut),
+      _ProfileScreen(
+          onLoggedOut: widget.onLoggedOut, active: selectedIndex == 3),
     ];
-    return Scaffold(
-      body: _AnimatedPageStack(index: selectedIndex, children: pages),
-      bottomNavigationBar: _BottomNavigation(
-        selectedIndex: selectedIndex,
-        onSelected: (index) => setState(() => selectedIndex = index),
-      ),
-    );
+    return LayoutBuilder(builder: (context, constraints) {
+      final wide = constraints.maxWidth >= 1000;
+      final content = Center(
+          child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1120),
+        child: _AnimatedPageStack(index: selectedIndex, children: pages),
+      ));
+      return Scaffold(
+        body: Row(children: [
+          if (wide)
+            NavigationRail(
+              extended: true,
+              minExtendedWidth: 232,
+              backgroundColor: _TF.background,
+              selectedIndex: selectedIndex,
+              onDestinationSelected: (index) =>
+                  setState(() => selectedIndex = index),
+              leading: const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 24, 16, 48),
+                  child: _BrandWordmark()),
+              selectedIconTheme: const IconThemeData(color: _TF.lime),
+              unselectedIconTheme: const IconThemeData(color: _TF.muted),
+              indicatorColor: _TF.elevated,
+              destinations: const [
+                NavigationRailDestination(
+                    icon: Icon(Icons.home_outlined), label: Text('Лента')),
+                NavigationRailDestination(
+                    icon: Icon(Icons.favorite_border), label: Text('Заявки')),
+                NavigationRailDestination(
+                    icon: Icon(Icons.add), label: Text('Создать')),
+                NavigationRailDestination(
+                    icon: Icon(Icons.person_outline), label: Text('Профиль')),
+              ],
+            ),
+          if (wide) const VerticalDivider(width: 1),
+          Expanded(child: content),
+        ]),
+        bottomNavigationBar: wide
+            ? null
+            : _BottomNavigation(
+                selectedIndex: selectedIndex,
+                onSelected: (index) => setState(() => selectedIndex = index),
+              ),
+      );
+    });
   }
 }
 

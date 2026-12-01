@@ -31,12 +31,12 @@ class ApplicationControllerTest {
 
     @Test
     void createsApplication() throws Exception {
-        var response = new ApplicationResponse(1L, 1L, "Анна Смирнова", "Flutter developer", "Dart", "PENDING", "Заявка отправлена");
+        var response = new ApplicationResponse(1L, 1L, "Анна Смирнова", "Flutter developer", "Dart", "PENDING", "Заявка отправлена", "@anna", "Project");
         org.mockito.Mockito.when(applicationStore.create(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(1L)))
                 .thenReturn(response);
         mockMvc.perform(post("/api/projects/1/applications")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"about\":\"Flutter developer\",\"skills\":\"Dart\"}"))
+                        .content("{\"about\":\"Flutter developer\",\"skills\":\"Dart\",\"contacts\":\"@anna\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING"));
     }
@@ -59,8 +59,8 @@ class ApplicationControllerTest {
 
     @Test
     void returnsApplications() throws Exception {
-        org.mockito.Mockito.when(applicationStore.findAll()).thenReturn(java.util.List.of(
-                new ApplicationResponse(1L, 1L, "Анна Смирнова", "Flutter developer", "Dart", "PENDING", "Заявка отправлена")
+        org.mockito.Mockito.when(applicationStore.findIncoming(1L)).thenReturn(java.util.List.of(
+                new ApplicationResponse(1L, 1L, "Анна Смирнова", "Flutter developer", "Dart", "PENDING", "Заявка отправлена", "@anna", "Project")
         ));
 
         mockMvc.perform(get("/api/applications"))
@@ -71,7 +71,7 @@ class ApplicationControllerTest {
     @Test
     void updatesApplicationStatus() throws Exception {
         org.mockito.Mockito.when(applicationStore.updateStatus(1L, "ACCEPTED", 1L)).thenReturn(
-                new ApplicationResponse(1L, 1L, "Анна Смирнова", "Flutter developer", "Dart", "ACCEPTED", "Статус заявки обновлён"));
+                new ApplicationResponse(1L, 1L, "Анна Смирнова", "Flutter developer", "Dart", "ACCEPTED", "Статус заявки обновлён", "@anna", "Project"));
 
         mockMvc.perform(patch("/api/applications/1/status")
                         .contentType(MediaType.APPLICATION_JSON)

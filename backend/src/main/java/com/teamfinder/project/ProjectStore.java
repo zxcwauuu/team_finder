@@ -4,10 +4,12 @@ import com.teamfinder.user.UserRepository;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 @Service
+@Transactional
 public class ProjectStore {
     private final ProjectRepository repository;
     private final UserRepository userRepository;
@@ -19,6 +21,10 @@ public class ProjectStore {
 
     public List<ProjectResponse> findAll() {
         return repository.findAll().stream().map(this::toResponse).toList();
+    }
+
+    public List<ProjectResponse> findByOwner(Long userId) {
+        return repository.findByOwnerId(userId).stream().map(this::toResponse).toList();
     }
 
     public ProjectResponse create(ProjectRequest request) {
@@ -53,6 +59,7 @@ public class ProjectStore {
     private ProjectResponse toResponse(ProjectEntity project) {
         return new ProjectResponse(project.getId(), project.getTitle(), project.getType(), project.getAuthor(),
                 project.getCurrentMembers(), project.getMaxMembers(), project.getDescription(), project.getSkills(),
-                project.getLocation(), project.getDeadline(), project.getStatus());
+                project.getLocation(), project.getDeadline(), project.getStatus(),
+                project.getOwner() == null ? null : project.getOwner().getId());
     }
 }

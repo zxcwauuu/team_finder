@@ -1,0 +1,294 @@
+// ignore_for_file: deprecated_member_use
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:teamfinder/main.dart';
+import 'package:teamfinder/models/auth_session.dart';
+import 'package:teamfinder/services/auth_service.dart';
+
+Map<String, Object> application(String status) => {
+      'id': 8,
+      'projectId': 3,
+      'projectTitle': 'Тестовый проект',
+      'applicant': 'Участник',
+      'about': 'Разработчик',
+      'skills': 'Dart',
+      'contacts': '@member',
+      'status': status,
+    };
+
+Map<String, Object> project(int maxMembers) => {
+      'id': 3,
+      'ownerId': 7,
+      'title': 'Новый проект',
+      'type': 'Pet-проект',
+      'author': 'Автор',
+      'currentMembers': 1,
+      'maxMembers': maxMembers,
+      'description': 'Описание',
+      'skills': ['Dart'],
+      'location': 'Онлайн',
+    };
+
+http.Response jsonResponse(Object data, [int status = 200]) => http.Response(
+      jsonEncode(data),
+      status,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
+Future<void> selectTab(WidgetTester tester, String label) async {
+  await tester.tap(find.descendant(
+      of: find.byType(NavigationBar), matching: find.text(label)));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUp(() {
+    AuthService.instance.session = const AuthSession(
+        token: 'test-token',
+        user:
+            AuthUser(id: 7, email: 'owner@example.com', displayName: 'Автор'));
+  });
+  tearDown(() => AuthService.instance.session = null);
+
+  for (final decision in [
+    ('Принять', 'ACCEPTED', 'Принята'),
+    ('Отклонить', 'REJECTED', 'Отклонена')
+  ]) {
+    testWidgets('${decision.$1} refreshes the status without reloading the app',
+        (tester) async {
+      final patch = Completer<http.Response>();
+      var loads = 0;
+      var storedStatus = 'PENDING';
+      await http.runWithClient(() async {
+        await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
+        await tester.pumpAndSettle();
+        await selectTab(tester, 'Заявки');
+        final before = loads;
+        await tester.ensureVisible(find.byType(PopupMenuButton<String>));
+        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(decision.$1));
+        await tester.pumpAndSettle();
+        expect(find.text('На рассмотрении'), findsOneWidget);
+        storedStatus = decision.$2;
+        patch.complete(jsonResponse(application(storedStatus)));
+        await tester.pumpAndSettle();
+        expect(find.text(decision.$3), findsOneWidget);
+        expect(find.text('На рассмотрении'), findsNothing);
+        expect(loads, before + 1);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+          () => MockClient((request) async {
+                if (request.method == 'PATCH') {
+                  expect(jsonDecode(request.body)['status'], decision.$2);
+                  return patch.future;
+                }
+                if (request.url.path == '/api/applications') {
+                  loads++;
+                  return jsonResponse([application(storedStatus)]);
+                }
+                return jsonResponse([]);
+              }));
+    });
+  }
+
+  testWidgets('failed decision keeps the pending status and allows retry',
+      (tester) async {
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
+      await tester.pumpAndSettle();
+      await selectTab(tester, 'Заявки');
+      await tester.ensureVisible(find.byType(PopupMenuButton<String>));
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Принять'));
+      await tester.pumpAndSettle();
+      expect(find.text('На рассмотрении'), findsOneWidget);
+      expect(find.text('Сервис недоступен'), findsOneWidget);
+      expect(
+          tester
+              .widget<PopupMenuButton<String>>(
+                  find.byType(PopupMenuButton<String>))
+              .enabled,
+          isTrue);
+      await tester.pumpWidget(const SizedBox());
+    },
+        () => MockClient((request) async {
+              if (request.method == 'PATCH') {
+                return jsonResponse({'message': 'Сервис недоступен'}, 503);
+              }
+              return jsonResponse(request.url.path == '/api/applications'
+                  ? [application('PENDING')]
+                  : []);
+            }));
+  });
+
+  testWidgets(
+      'team size validates and publication refreshes feed and own projects',
+      (tester) async {
+    int? savedSize;
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
+      await tester.pumpAndSettle();
+      await selectTab(tester, 'Создать');
+      Finder input(String label) => find.byWidgetPredicate((widget) =>
+          widget is TextField && widget.decoration?.labelText == label);
+      await tester.enterText(input('Название проекта'), 'Новый проект');
+      await tester.enterText(input('Тип проекта'), 'Pet-проект');
+      await tester.enterText(input('Расскажи об идее'), 'Описание');
+      await tester.enterText(input('Какие навыки нужны?'), 'Dart');
+      final size = input('Количество участников');
+      await tester.ensureVisible(size);
+      expect(tester.widget<TextField>(size).controller!.text, '4');
+      for (final invalid in ['', '1', '2.5', 'abc']) {
+        await tester.enterText(size, invalid);
+        await tester.ensureVisible(find.text('Опубликовать проект'));
+        await tester.tap(find.text('Опубликовать проект'));
+        await tester.pumpAndSettle();
+        expect(find.text('Укажи целое число от 2'), findsOneWidget);
+        expect(savedSize, isNull);
+      }
+      await tester.enterText(size, '7');
+      await tester.tap(find.text('Опубликовать проект'));
+      await tester.pumpAndSettle();
+      expect(savedSize, 7);
+      await selectTab(tester, 'Лента');
+      expect(find.text('Новый проект'), findsOneWidget);
+      expect(find.textContaining('1/7 участника'), findsOneWidget);
+      await selectTab(tester, 'Профиль');
+      final scroll = find
+          .ancestor(
+              of: find.text('Мой профиль'), matching: find.byType(Scrollable))
+          .first;
+      await tester.scrollUntilVisible(find.text('Мои проекты'), 400,
+          scrollable: scroll);
+      expect(find.text('Новый проект'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+        () => MockClient((request) async {
+              if (request.method == 'POST' &&
+                  request.url.path == '/api/projects') {
+                savedSize = jsonDecode(request.body)['maxMembers'] as int;
+                return jsonResponse(project(savedSize!), 201);
+              }
+              if (request.url.path == '/api/projects' ||
+                  request.url.path == '/api/users/me/projects') {
+                return jsonResponse(
+                    savedSize == null ? [] : [project(savedSize!)]);
+              }
+              return jsonResponse([]);
+            }));
+  });
+  testWidgets('profile save updates both the profile header and feed greeting',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'teamfinder_auth_session': jsonEncode({
+        'token': 'test-token',
+        'user': {'id': 7, 'email': 'owner@example.com', 'displayName': 'Автор'},
+      }),
+    });
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const TeamFinderApp());
+      await tester.pumpAndSettle();
+      await selectTab(tester, 'Профиль');
+      final name = find.byWidgetPredicate((widget) =>
+          widget is TextField && widget.decoration?.labelText == 'Имя');
+      await tester.ensureVisible(name);
+      await tester.enterText(name, 'Новое имя');
+      await tester.ensureVisible(find.text('Сохранить профиль'));
+      await tester.tap(find.text('Сохранить профиль'));
+      await tester.pumpAndSettle();
+      expect(AuthService.instance.session!.user.displayName, 'Новое имя');
+      expect(find.text('Новое имя'), findsWidgets);
+      await selectTab(tester, 'Лента');
+      expect(find.text('Проекты / Новое имя'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+        () => MockClient((request) async {
+              if (request.method == 'PUT') {
+                final body = jsonDecode(request.body) as Map<String, dynamic>;
+                return jsonResponse(
+                    {'id': 7, 'email': 'owner@example.com', ...body});
+              }
+              return jsonResponse([]);
+            }));
+  });
+
+  testWidgets('successful application appears in profile when the tab opens',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var submitted = false;
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Подробнее'), 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(FeedScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Подробнее'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Подать заявку'), 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(ProjectDetailsScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Подать заявку'));
+      await tester.pumpAndSettle();
+      Finder input(String label) => find.byWidgetPredicate((widget) =>
+          widget is TextField && widget.decoration?.labelText == label);
+      await tester.enterText(input('Коротко о себе'), 'Разработчик');
+      await tester.enterText(input('Твои навыки'), 'Dart');
+      await tester.enterText(input('Для связи'), '@member');
+      await tester.ensureVisible(find.text('Отправить заявку'));
+      await tester.tap(find.text('Отправить заявку'));
+      await tester.pumpAndSettle();
+      expect(submitted, isTrue);
+      expect(find.text('Заявка отправлена'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      await selectTab(tester, 'Профиль');
+      await tester.scrollUntilVisible(find.text('На рассмотрении'), 400,
+          scrollable: find
+              .ancestor(
+                  of: find.text('Мой профиль'),
+                  matching: find.byType(Scrollable))
+              .first);
+      expect(find.text('Для связи: @member'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+        () => MockClient((request) async {
+              if (request.method == 'POST') {
+                expect(jsonDecode(request.body)['contacts'], '@member');
+                submitted = true;
+                return jsonResponse(application('PENDING'), 201);
+              }
+              if (request.url.path == '/api/projects') {
+                return jsonResponse([
+                  {...project(4), 'ownerId': 9}
+                ]);
+              }
+              if (request.url.path == '/api/users/me/applications') {
+                return jsonResponse(submitted ? [application('PENDING')] : []);
+              }
+              return jsonResponse([]);
+            }));
+  });
+}

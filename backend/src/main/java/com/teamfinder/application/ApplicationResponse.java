@@ -7,6 +7,8 @@ public record ApplicationResponse(
         String about,
         String skills,
         String status,
-        String message
+        String message,
+        String contacts,
+        String projectTitle
 ) {
 }
