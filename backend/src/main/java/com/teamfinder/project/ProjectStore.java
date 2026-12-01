@@ -40,7 +40,7 @@ public class ProjectStore {
     private ProjectResponse toResponse(ProjectEntity project) {
         return new ProjectResponse(project.getId(), project.getTitle(), project.getType(), project.getAuthor(),
                 project.getCurrentMembers(), project.getMaxMembers(), project.getDescription(), project.getSkills(),
-                project.getLocation(), project.getDeadline(), project.getStatus(),
+                project.getLocation(), project.getDeadline(), project.isFull() ? "Команда набрана" : project.getStatus(),
                 project.getOwner() == null ? null : project.getOwner().getId());
     }
 }

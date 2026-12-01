@@ -29,6 +29,9 @@ public class ApplicationStore {
         if (repository.existsByProjectIdAndApplicantUserId(projectId, userId)) {
             throw new ApplicationConflictException("Ты уже подал заявку на этот проект");
         }
+        if (project.isFull()) {
+            throw new ApplicationConflictException("Команда набрана. Приём заявок закрыт.");
+        }
         var user = userRepository.findById(userId).orElseThrow();
         var application = new ApplicationEntity(projectId, user, request.about(), request.skills(), "PENDING");
         application.setContacts(request.contacts().trim());
@@ -61,7 +64,7 @@ public class ApplicationStore {
         boolean accepting = "ACCEPTED".equals(status);
         if (accepting != wasAccepted) {
             var currentMembers = project.getCurrentMembers();
-            if (accepting && currentMembers >= project.getMaxMembers()) {
+            if (accepting && project.isFull()) {
                 throw new ApplicationConflictException("В проекте нет свободных мест");
             }
             project.setCurrentMembers(currentMembers + (accepting ? 1 : -1));

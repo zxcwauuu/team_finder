@@ -199,7 +199,6 @@ class _FeedScreenState extends State<FeedScreen> {
                     Expanded(
                         child: Text('Проекты рядом',
                             style: Theme.of(context).textTheme.headlineSmall)),
-                    TextButton(onPressed: () {}, child: const Text('Все')),
                   ],
                 ),
                 if (snapshot.connectionState == ConnectionState.waiting)
@@ -247,9 +246,15 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = AuthService.instance.session?.user;
-    final name = user?.displayName ?? 'Анна';
-    final initials =
-        name.trim().split(RegExp(r'\s+')).map((part) => part[0]).take(2).join();
+    final name = user?.displayName;
+    final initials = name
+            ?.trim()
+            .split(RegExp(r'\s+'))
+            .where((part) => part.isNotEmpty)
+            .map((part) => part[0])
+            .take(2)
+            .join() ??
+        '';
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -257,7 +262,7 @@ class _Header extends StatelessWidget {
             child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Проекты / $name',
+            Text(name == null ? 'Проекты' : 'Проекты / $name',
                 style: Theme.of(context).textTheme.labelSmall),
             const SizedBox(height: 4),
             Text('Найди свою\nкоманду',
@@ -269,7 +274,10 @@ class _Header extends StatelessWidget {
           radius: 21,
           backgroundColor: _TF.elevated,
           foregroundColor: _TF.text,
-          child: Text(initials, style: TextStyle(fontWeight: FontWeight.w500)),
+          child: initials.isEmpty
+              ? const Icon(Icons.person_outline)
+              : Text(initials,
+                  style: const TextStyle(fontWeight: FontWeight.w500)),
         ),
       ],
     );
@@ -374,7 +382,11 @@ class _ProjectCard extends StatelessWidget {
                   ),
                 ),
                 _StatusBadge(
-                  label: project.ownerId == null ? 'Без владельца' : 'Открыт',
+                  label: project.ownerId == null
+                      ? 'Без владельца'
+                      : project.isFull
+                          ? 'Команда набрана'
+                          : 'Открыт',
                 ),
               ],
             ),

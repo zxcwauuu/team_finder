@@ -85,8 +85,10 @@ void main() {
         await selectTab(tester, 'Лента');
         expect(
             find.textContaining(
-                decision.$2 == 'ACCEPTED' ? '2/4 участника' : '1/4 участника'),
+                decision.$2 == 'ACCEPTED' ? '2/2 участника' : '1/2 участника'),
             findsOneWidget);
+        final status = decision.$2 == 'ACCEPTED' ? 'Команда набрана' : 'Открыт';
+        expect(find.text('• $status'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },
@@ -102,7 +104,7 @@ void main() {
                 if (request.url.path == '/api/projects') {
                   return jsonResponse([
                     {
-                      ...project(4),
+                      ...project(2),
                       'currentMembers': storedStatus == 'ACCEPTED' ? 2 : 1
                     }
                   ]);

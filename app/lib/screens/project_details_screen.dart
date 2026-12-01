@@ -16,9 +16,6 @@ class ProjectDetailsScreen extends StatelessWidget {
         leading: IconButton(
             onPressed: () => Navigator.of(context).pop(),
             icon: const Icon(Icons.arrow_back)),
-        actions: [
-          IconButton(onPressed: () {}, icon: const Icon(Icons.more_horiz))
-        ],
       ),
       body: Center(
           child: ConstrainedBox(
@@ -82,20 +79,21 @@ class ProjectDetailsScreen extends StatelessWidget {
                         .toList(),
                   ),
                   const SizedBox(height: 18),
-                  _DetailRow(
-                      label: 'Формат',
-                      value: project.location.startsWith('Москва')
-                          ? 'Очно и онлайн'
-                          : 'Онлайн'),
                   _DetailRow(label: 'Команда', value: project.members),
                   const Divider(height: 36),
                   const _DetailSectionTitle(title: 'Команда'),
                   Row(
                     children: [
-                      const CircleAvatar(
+                      CircleAvatar(
                           backgroundColor: _TF.elevated,
                           foregroundColor: _TF.text,
-                          child: Text('МК')),
+                          child: Text(project.author
+                              .trim()
+                              .split(RegExp(r'\s+'))
+                              .where((part) => part.isNotEmpty)
+                              .map((part) => part[0])
+                              .take(2)
+                              .join())),
                       const SizedBox(width: 10),
                       Expanded(
                           child: Text('Автор проекта: ${project.author}',
@@ -106,6 +104,9 @@ class ProjectDetailsScreen extends StatelessWidget {
                   const SizedBox(height: 28),
                   if (project.ownerId == null)
                     const Text('У проекта нет владельца. Заявки недоступны',
+                        style: TextStyle(color: _TF.muted))
+                  else if (project.isFull)
+                    const Text('Команда набрана',
                         style: TextStyle(color: _TF.muted))
                   else if (isOwner)
                     const Text('Это твой проект',

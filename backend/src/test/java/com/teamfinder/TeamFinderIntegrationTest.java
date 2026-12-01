@@ -345,10 +345,20 @@ class TeamFinderIntegrationTest {
         var pending = firstStatus == 200 ? secondApplication : firstApplication;
         assertEquals("PENDING", applicationRepository.findById(pending).orElseThrow().getStatus());
         changeStatus(accepted, owner, "ACCEPTED").andExpect(status().isOk());
-        mockMvc.perform(get("/api/projects")).andExpect(jsonPath("$[0].currentMembers").value(2));
+        mockMvc.perform(get("/api/projects"))
+                .andExpect(jsonPath("$[0].currentMembers").value(2))
+                .andExpect(jsonPath("$[0].status").value("Команда набрана"));
+        var third = registerAndGetToken("third@example.com", "Third");
+        submitApplication(project, third)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Команда набрана. Приём заявок закрыт."));
+        assertEquals(2, applicationRepository.count());
         changeStatus(accepted, owner, "REJECTED").andExpect(status().isOk());
         changeStatus(accepted, owner, "REJECTED").andExpect(status().isOk());
-        mockMvc.perform(get("/api/projects")).andExpect(jsonPath("$[0].currentMembers").value(1));
+        mockMvc.perform(get("/api/projects"))
+                .andExpect(jsonPath("$[0].currentMembers").value(1))
+                .andExpect(jsonPath("$[0].status").value("Открыт"));
+        submitApplication(project, third).andExpect(status().isCreated());
         changeStatus(pending, owner, "ACCEPTED").andExpect(status().isOk());
         mockMvc.perform(get("/api/projects")).andExpect(jsonPath("$[0].currentMembers").value(2));
     }

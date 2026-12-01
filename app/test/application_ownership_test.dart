@@ -7,6 +7,28 @@ import 'package:teamfinder/models/project.dart';
 import 'package:teamfinder/services/auth_service.dart';
 
 void main() {
+  testWidgets('a full team hides the application form', (tester) async {
+    final project = Project.fromJson({
+      'id': 1,
+      'ownerId': 7,
+      'title': 'Full project',
+      'type': 'Pet-проект',
+      'author': 'Owner',
+      'currentMembers': 2,
+      'maxMembers': 2,
+      'description': 'Description',
+      'skills': ['Dart'],
+      'location': 'Онлайн',
+    });
+    await tester
+        .pumpWidget(MaterialApp(home: ProjectDetailsScreen(project: project)));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('Команда набрана'), findsOneWidget);
+    expect(find.text('Подать заявку'), findsNothing);
+  });
+
   testWidgets('project owner cannot open the application form', (tester) async {
     AuthService.instance.session = const AuthSession(
       token: 'test-token',

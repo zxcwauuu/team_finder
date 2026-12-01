@@ -71,6 +71,7 @@ public class ProjectEntity {
     public int getCurrentMembers() { return currentMembers; }
     public void setCurrentMembers(int currentMembers) { this.currentMembers = currentMembers; }
     public int getMaxMembers() { return maxMembers; }
+    public boolean isFull() { return currentMembers >= maxMembers; }
     public String getDescription() { return description; }
     public List<String> getSkills() { return List.copyOf(skills); }
     public String getLocation() { return location; }

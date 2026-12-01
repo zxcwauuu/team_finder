@@ -558,9 +558,14 @@ class _ProfileHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = AuthService.instance.session?.user;
-    final name = user?.displayName ?? 'Анна Смирнова';
-    final initials =
-        name.trim().split(RegExp(r'\s+')).map((part) => part[0]).take(2).join();
+    final name = user?.displayName ?? '';
+    final initials = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .map((part) => part[0])
+        .take(2)
+        .join();
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -572,13 +577,15 @@ class _ProfileHeader extends StatelessWidget {
             radius: 31,
             backgroundColor: _TF.elevated,
             foregroundColor: _TF.text,
-            child:
-                Text(initials, style: TextStyle(fontWeight: FontWeight.w500))),
+            child: initials.isEmpty
+                ? const Icon(Icons.person_outline)
+                : Text(initials,
+                    style: const TextStyle(fontWeight: FontWeight.w500))),
         const SizedBox(width: 13),
         Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(name,
+          Text(name.isEmpty ? 'Профиль' : name,
               style:
                   const TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
           const Text('Пользователь TeamFinder',
