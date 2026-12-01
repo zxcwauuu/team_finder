@@ -221,31 +221,28 @@ class _ApplicationSheetState extends State<_ApplicationSheet> {
                 controller: aboutController,
                 maxLines: 3,
                 decoration: const InputDecoration(
-                    labelText: 'Коротко о себе',
-                    helperText: _storedTextHint,
-                    filled: true),
+                    labelText: 'Коротко о себе', filled: true),
                 validator: (value) => value == null || value.trim().isEmpty
                     ? 'Расскажи немного о себе'
                     : _storedTextLengthError(value)),
             const SizedBox(height: 12),
             TextFormField(
                 controller: skillsController,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                     labelText: 'Твои навыки',
-                    helperText: _storedTextHint,
+                    suffix:
+                        _inputLength(skillsController, _applicationSkillsLimit),
                     filled: true),
                 validator: (value) => value == null || value.trim().isEmpty
                     ? 'Укажи хотя бы один навык'
-                    : _storedTextLengthError(value)),
+                    : _storedTextLengthError(value, _applicationSkillsLimit)),
             const SizedBox(height: 12),
             TextFormField(
                 controller: contactsController,
                 decoration: const InputDecoration(
                     labelText: 'Для связи',
                     hintText: 'Telegram, email или телефон',
-                    helperText:
-                        '$_storedTextHint\nКонтакты увидит владелец проекта',
-                    helperMaxLines: 2,
+                    helperText: 'Контакты увидит владелец проекта',
                     filled: true),
                 validator: (value) => value == null || value.trim().isEmpty
                     ? 'Укажи контакты для связи'

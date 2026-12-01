@@ -29,26 +29,33 @@ abstract final class _TF {
         borderSide: const BorderSide(color: Color(0xFF666666)));
     return base.copyWith(
       scaffoldBackgroundColor: background,
-      textTheme: base.textTheme.copyWith(
+      textTheme: base.textTheme.apply(
+        bodyColor: text,
+        displayColor: text,
+      ).copyWith(
         displaySmall: const TextStyle(
             fontSize: 36,
             height: 1.15,
             letterSpacing: -1.4,
+            color: text,
             fontWeight: FontWeight.w500),
         headlineMedium: const TextStyle(
             fontSize: 28,
             height: 1.2,
             letterSpacing: -.8,
+            color: text,
             fontWeight: FontWeight.w500),
         headlineSmall: const TextStyle(
             fontSize: 22,
             height: 1.25,
             letterSpacing: -.5,
+            color: text,
             fontWeight: FontWeight.w500),
         titleMedium: const TextStyle(
             fontSize: 20,
             height: 1.3,
             letterSpacing: -.5,
+            color: text,
             fontWeight: FontWeight.w500),
         bodyMedium: const TextStyle(fontSize: 16, height: 1.6, color: text),
         labelSmall: const TextStyle(
@@ -109,6 +116,7 @@ abstract final class _TF {
       chipTheme: base.chipTheme.copyWith(
           backgroundColor: elevated,
           selectedColor: elevated,
+          labelStyle: const TextStyle(color: text),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
           side: const BorderSide(color: line)),
       dividerTheme: const DividerThemeData(color: line, thickness: 1),

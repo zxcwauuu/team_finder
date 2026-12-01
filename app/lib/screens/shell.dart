@@ -23,7 +23,11 @@ class _MainShellState extends State<_MainShell> {
       ),
       _CreateProjectScreen(onCreated: () => feedKey.currentState?.reload()),
       _ProfileScreen(
-          onLoggedOut: widget.onLoggedOut, active: selectedIndex == 3),
+        onLoggedOut: widget.onLoggedOut,
+        active: selectedIndex == 3,
+        onMembershipChanged: () => feedKey.currentState?.reload(),
+      ),
+      _NotificationsScreen(active: selectedIndex == 4),
     ];
     return LayoutBuilder(builder: (context, constraints) {
       final wide = constraints.maxWidth >= 1000;
@@ -37,6 +41,7 @@ class _MainShellState extends State<_MainShell> {
           if (wide)
             NavigationRail(
               extended: true,
+              scrollable: true,
               minExtendedWidth: 232,
               backgroundColor: _TF.background,
               selectedIndex: selectedIndex,
@@ -57,6 +62,9 @@ class _MainShellState extends State<_MainShell> {
                     icon: Icon(Icons.add), label: Text('Создать')),
                 NavigationRailDestination(
                     icon: Icon(Icons.person_outline), label: Text('Профиль')),
+                NavigationRailDestination(
+                    icon: Icon(Icons.notifications_none),
+                    label: Text('Уведомления')),
               ],
             ),
           if (wide) const VerticalDivider(width: 1),

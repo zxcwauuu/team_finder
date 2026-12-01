@@ -266,7 +266,7 @@ class TeamFinderIntegrationTest {
                 .andExpect(jsonPath("$[0].ownerId").isNumber());
         mockMvc.perform(get("/api/users/me/projects").header("Authorization", bearer(applicant)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
-        for (var decision : java.util.List.of("ACCEPTED", "REJECTED")) {
+        for (var decision : java.util.List.of("REJECTED", "ACCEPTED")) {
             mockMvc.perform(patch("/api/applications/" + applicationId + "/status")
                             .header("Authorization", bearer(stranger))
                             .contentType(MediaType.APPLICATION_JSON)
@@ -316,7 +316,7 @@ class TeamFinderIntegrationTest {
     }
 
     @Test
-    void reservesTheLastPlaceOnlyOnceAndReleasesItOnRejection() throws Exception {
+    void reservesTheLastPlaceOnlyOnceAndReleasesItOnRemoval() throws Exception {
         var owner = registerAndGetToken("owner@example.com", "Owner");
         var first = registerAndGetToken("first@example.com", "First");
         var second = registerAndGetToken("second@example.com", "Second");
@@ -353,13 +353,94 @@ class TeamFinderIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Команда набрана. Приём заявок закрыт."));
         assertEquals(2, applicationRepository.count());
-        changeStatus(accepted, owner, "REJECTED").andExpect(status().isOk());
-        changeStatus(accepted, owner, "REJECTED").andExpect(status().isOk());
+        changeStatus(accepted, owner, "REJECTED").andExpect(status().isConflict());
+        var removalStart = new CyclicBarrier(2);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var remove = executor.submit(() -> {
+                removalStart.await(5, TimeUnit.SECONDS);
+                return endMembership(accepted, owner, "remove", "Owner reason").andReturn().getResponse().getStatus();
+            });
+            var leave = executor.submit(() -> {
+                removalStart.await(5, TimeUnit.SECONDS);
+                return endMembership(accepted, firstStatus == 200 ? first : second, "leave", "Member reason")
+                        .andReturn().getResponse().getStatus();
+            });
+            var removalStatus = remove.get(10, TimeUnit.SECONDS);
+            var leaveStatus = leave.get(10, TimeUnit.SECONDS);
+            assertEquals(204, Math.min(removalStatus, leaveStatus));
+            assertEquals(409, Math.max(removalStatus, leaveStatus));
+        }
         mockMvc.perform(get("/api/projects"))
                 .andExpect(jsonPath("$[0].currentMembers").value(1))
                 .andExpect(jsonPath("$[0].status").value("Открыт"));
         submitApplication(project, third).andExpect(status().isCreated());
         changeStatus(pending, owner, "ACCEPTED").andExpect(status().isOk());
+        mockMvc.perform(get("/api/projects")).andExpect(jsonPath("$[0].currentMembers").value(2));
+    }
+
+    @Test
+    void managesMembershipAndDeliversPrivateNotificationsToTheTeam() throws Exception {
+        var owner = registerAndGetToken("owner@example.com", "Owner");
+        var first = registerAndGetToken("first@example.com", "First");
+        var second = registerAndGetToken("second@example.com", "Second");
+        var third = registerAndGetToken("third@example.com", "Third");
+        var outsider = registerAndGetToken("outsider@example.com", "Outsider");
+        var project = createProject(owner, "Team");
+        var firstApplication = idFrom(submitApplication(project, first).andExpect(status().isCreated()).andReturn());
+        var secondApplication = idFrom(submitApplication(project, second).andExpect(status().isCreated()).andReturn());
+        var thirdApplication = idFrom(submitApplication(project, third).andExpect(status().isCreated()).andReturn());
+        for (var application : new long[]{firstApplication, secondApplication, thirdApplication}) {
+            changeStatus(application, owner, "ACCEPTED").andExpect(status().isOk());
+        }
+        changeStatus(firstApplication, owner, "ACCEPTED").andExpect(status().isOk());
+        notifications(first).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].type").value("APPLICATION_ACCEPTED"));
+        notifications(owner).andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].type").value("APPLICATION_RECEIVED"))
+                .andExpect(jsonPath("$[0].actorName").value("Third"));
+
+        var members = "/api/projects/" + project + "/members";
+        mockMvc.perform(get(members).header("Authorization", bearer(first)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(members).header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].applicationId").value(firstApplication))
+                .andExpect(jsonPath("$[0].displayName").value("First"));
+        endMembership(firstApplication, outsider, "leave", "Reason").andExpect(status().isForbidden());
+        endMembership(firstApplication, second, "remove", "Reason").andExpect(status().isForbidden());
+        endMembership(firstApplication, owner, "remove", "  \t ").andExpect(status().isBadRequest());
+        endMembership(firstApplication, owner, "remove", "\u00a0\u202f").andExpect(status().isBadRequest());
+        endMembership(firstApplication, owner, "remove", null).andExpect(status().isBadRequest());
+        endMembership(firstApplication, first, "leave", "x".repeat(501)).andExpect(status().isBadRequest());
+        endMembership(firstApplication, owner, "remove", "  Changed roles  ").andExpect(status().isNoContent());
+        notifications(first).andExpect(jsonPath("$[0].type").value("MEMBER_REMOVED"))
+                .andExpect(jsonPath("$[0].projectTitle").value("Team"))
+                .andExpect(jsonPath("$[0].createdAt").isString())
+                .andExpect(jsonPath("$[0].reason").value("Changed roles"));
+        for (var recipient : new String[]{owner, second, third}) {
+            notifications(recipient).andExpect(jsonPath("$[0].type").value("MEMBER_REMOVED"))
+                    .andExpect(jsonPath("$[0].memberName").value("First"))
+                    .andExpect(jsonPath("$[0].reason").value("Changed roles"));
+        }
+        endMembership(secondApplication, second, "leave", "Schedule changed").andExpect(status().isNoContent());
+        for (var recipient : new String[]{owner, third}) {
+            notifications(recipient).andExpect(jsonPath("$[0].type").value("MEMBER_LEFT"))
+                    .andExpect(jsonPath("$[0].memberName").value("Second"))
+                    .andExpect(jsonPath("$[0].reason").value("Schedule changed"));
+        }
+        notifications(first).andExpect(jsonPath("$.length()").value(2));
+        notifications(second).andExpect(jsonPath("$.length()").value(2));
+        notifications(outsider).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/users/me/notifications")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(members).header("Authorization", bearer(owner)))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].displayName").value("Third"));
+        assertEquals("REMOVED", applicationRepository.findById(firstApplication).orElseThrow().getStatus());
+        assertEquals("LEFT", applicationRepository.findById(secondApplication).orElseThrow().getStatus());
+        submitApplication(project, first).andExpect(status().isConflict());
+        submitApplication(project, second).andExpect(status().isConflict());
+        changeStatus(secondApplication, owner, "ACCEPTED").andExpect(status().isConflict());
         mockMvc.perform(get("/api/projects")).andExpect(jsonPath("$[0].currentMembers").value(2));
     }
 
@@ -370,17 +451,19 @@ class TeamFinderIntegrationTest {
         var request = objectMapper.createObjectNode()
                 .put("title", "Project").put("type", "Pet-project").put("description", boundary)
                 .put("location", "Online").put("maxMembers", 4);
-        request.putArray("skills").add("Dart").add(" Dart ").add("Flutter").add("Dart").add(boundary);
+        var skillBoundary = "😀".repeat(50);
+        request.putArray("skills").add("Dart").add(" Dart ").add("Flutter").add("Dart").add(skillBoundary);
 
-        for (var field : java.util.List.of("title", "type", "description", "location", "deadline")) {
-            var invalid = request.deepCopy().put(field, boundary + "a");
+        for (var field : java.util.Map.of("title", 80, "type", 40, "description", 255,
+                "location", 100, "deadline", 255).entrySet()) {
+            var invalid = request.deepCopy().put(field.getKey(), "😀".repeat(field.getValue() + 1));
             mockMvc.perform(post("/api/projects")
                             .header("Authorization", bearer(owner))
                             .contentType(MediaType.APPLICATION_JSON).content(invalid.toString()))
                     .andExpect(status().isBadRequest());
         }
         var invalidSkill = request.deepCopy();
-        invalidSkill.putArray("skills").add(boundary + "a");
+        invalidSkill.putArray("skills").add(skillBoundary + "a");
         mockMvc.perform(post("/api/projects")
                         .header("Authorization", bearer(owner))
                         .contentType(MediaType.APPLICATION_JSON).content(invalidSkill.toString()))
@@ -394,7 +477,7 @@ class TeamFinderIntegrationTest {
                 .andExpect(jsonPath("$.skills.length()").value(3))
                 .andExpect(jsonPath("$.skills[0]").value("Dart"))
                 .andExpect(jsonPath("$.skills[1]").value("Flutter"))
-                .andExpect(jsonPath("$.skills[2]").value(boundary));
+                .andExpect(jsonPath("$.skills[2]").value(skillBoundary));
         assertEquals(3, jdbcTemplate.queryForObject("select count(*) from project_skills", Integer.class));
     }
 
@@ -404,11 +487,12 @@ class TeamFinderIntegrationTest {
         var applicant = registerAndGetToken("applicant@example.com", "Applicant");
         var project = createProject(owner, "Project");
         var boundary = "😀".repeat(255);
+        var skillsBoundary = "😀".repeat(150);
         var request = objectMapper.createObjectNode().put("about", boundary)
-                .put("skills", boundary).put("contacts", boundary);
+                .put("skills", skillsBoundary).put("contacts", boundary);
 
         for (var field : java.util.List.of("about", "skills", "contacts")) {
-            var invalid = request.deepCopy().put(field, boundary + "a");
+            var invalid = request.deepCopy().put(field, request.get(field).asText() + "a");
             mockMvc.perform(post("/api/projects/" + project + "/applications")
                             .header("Authorization", bearer(applicant))
                             .contentType(MediaType.APPLICATION_JSON).content(invalid.toString()))
@@ -419,7 +503,7 @@ class TeamFinderIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.about").value(boundary))
-                .andExpect(jsonPath("$.skills").value(boundary))
+                .andExpect(jsonPath("$.skills").value(skillsBoundary))
                 .andExpect(jsonPath("$.contacts").value(boundary));
         assertEquals(1, applicationRepository.count());
     }
@@ -436,6 +520,18 @@ class TeamFinderIntegrationTest {
                 .header("Authorization", bearer(owner))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"status\":\"" + status + "\"}"));
+    }
+
+    private ResultActions endMembership(long application, String token, String action, String reason) throws Exception {
+        return mockMvc.perform(post("/api/applications/" + application + "/" + action)
+                .header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.createObjectNode().put("reason", reason).toString()));
+    }
+
+    private ResultActions notifications(String token) throws Exception {
+        return mockMvc.perform(get("/api/users/me/notifications").header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
     }
 
     private long createProject(String token, String title) throws Exception {

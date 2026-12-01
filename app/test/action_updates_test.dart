@@ -161,9 +161,11 @@ void main() {
       Finder input(String label) => find.byWidgetPredicate((widget) =>
           widget is TextField && widget.decoration?.labelText == label);
       await tester.enterText(input('Название проекта'), 'Новый проект');
+      await tester.pumpAndSettle();
+      expect(find.text('12/80'), findsOneWidget);
       await tester.enterText(input('Тип проекта'), 'Pet-проект');
       await tester.enterText(input('Расскажи об идее'), '😀' * 256);
-      await tester.enterText(input('Какие навыки нужны?'), 'a' * 256);
+      await tester.enterText(input('Какие навыки нужны?'), 'a' * 51);
       await tester.ensureVisible(find.text('Опубликовать проект'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Опубликовать проект'));
@@ -175,7 +177,7 @@ void main() {
               .decoration
               ?.errorText,
           'До 255 символов');
-      expect(find.text('До 255 символов на навык'), findsOneWidget);
+      expect(find.text('До 50 символов на навык'), findsOneWidget);
       await tester.enterText(input('Расскажи об идее'), '😀' * 255);
       await tester.enterText(
           input('Какие навыки нужны?'), 'Dart, Dart, Flutter');
@@ -300,6 +302,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(submitted, isFalse);
       await tester.enterText(input('Коротко о себе'), '😀' * 255);
+      await tester.enterText(input('Твои навыки'), 'a' * 151);
+      await tester.pumpAndSettle();
+      expect(find.text('151/150'), findsOneWidget);
+      await tester.ensureVisible(find.text('Отправить заявку'));
+      await tester.tap(find.text('Отправить заявку'));
+      await tester.pumpAndSettle();
+      expect(submitted, isFalse);
+      await tester.enterText(input('Твои навыки'), 'Dart');
       await tester.ensureVisible(find.text('Отправить заявку'));
       await tester.tap(find.text('Отправить заявку'));
       await tester.pumpAndSettle();

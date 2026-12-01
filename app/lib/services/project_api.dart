@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 
 import '../models/project.dart';
 import '../models/application.dart';
+import '../models/team_member.dart';
+import '../models/team_notification.dart';
 import 'api_url.dart';
 import 'auth_service.dart';
 
@@ -76,17 +78,46 @@ class ProjectApi {
   Future<List<Application>> getMyApplications() =>
       _getApplications('users/me/applications');
 
-  Future<List<Application>> _getApplications(String path) async {
+  Future<List<TeamMember>> getTeamMembers(int projectId) => _getList(
+      'projects/$projectId/members',
+      'Не удалось загрузить участников',
+      TeamMember.fromJson);
+
+  Future<List<TeamNotification>> getNotifications() => _getList(
+      'users/me/notifications',
+      'Не удалось загрузить уведомления',
+      TeamNotification.fromJson);
+
+  Future<void> removeMember(int applicationId, String reason) => _endMembership(
+      applicationId, 'remove', reason, 'Не удалось исключить участника');
+
+  Future<void> leaveTeam(int applicationId, String reason) => _endMembership(
+      applicationId, 'leave', reason, 'Не удалось покинуть команду');
+
+  Future<void> _endMembership(
+      int id, String action, String reason, String fallback) async {
+    final response = await _client
+        .post(apiUri('applications/$id/$action'),
+            headers: _headers, body: jsonEncode({'reason': reason}))
+        .timeout(_submissionTimeout);
+    if (response.statusCode != 204) {
+      await _throwForResponse(response, fallback);
+    }
+  }
+
+  Future<List<Application>> _getApplications(String path) =>
+      _getList(path, 'Не удалось загрузить заявки', Application.fromJson);
+
+  Future<List<T>> _getList<T>(String path, String fallback,
+      T Function(Map<String, dynamic>) fromJson) async {
     final response = await _client
         .get(apiUri(path), headers: _headers)
         .timeout(const Duration(seconds: 5));
     if (response.statusCode != 200) {
-      await _throwForResponse(response, 'Не удалось загрузить заявки');
+      await _throwForResponse(response, fallback);
     }
     final json = jsonDecode(response.body) as List<dynamic>;
-    return json
-        .map((item) => Application.fromJson(item as Map<String, dynamic>))
-        .toList();
+    return json.map((item) => fromJson(item as Map<String, dynamic>)).toList();
   }
 
   Future<List<Project>> getMyProjects() async {

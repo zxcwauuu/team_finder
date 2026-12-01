@@ -115,9 +115,11 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
         key: formKey,
         child: Column(
           children: [
-            _requiredField(titleController, 'Название проекта'),
+            _requiredField(titleController, 'Название проекта',
+                limit: _projectTitleLimit),
             const SizedBox(height: 12),
-            _requiredField(typeController, 'Тип проекта'),
+            _requiredField(typeController, 'Тип проекта',
+                limit: _projectTypeLimit),
             const SizedBox(height: 12),
             _requiredField(descriptionController, 'Расскажи об идее',
                 maxLines: 4),
@@ -126,22 +128,22 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
               controller: skillsController,
               decoration: const InputDecoration(
                 labelText: 'Какие навыки нужны?',
-                helperText:
-                    'Через запятую · до $_storedTextLimit символов на навык',
-                helperMaxLines: 2,
+                hintText:
+                    'До $_projectSkillLimit знаков на навык · через запятую',
                 filled: true,
               ),
               validator: (value) {
                 final skills = _parseSkills(value ?? '');
                 if (skills.isEmpty) return 'Заполни поле';
                 return skills
-                        .any((skill) => _storedTextLengthError(skill) != null)
-                    ? '$_storedTextHint на навык'
+                        .any((skill) => skill.runes.length > _projectSkillLimit)
+                    ? 'До $_projectSkillLimit символов на навык'
                     : null;
               },
             ),
             const SizedBox(height: 18),
-            _requiredField(locationController, 'Где проходит проект?'),
+            _requiredField(locationController, 'Где проходит проект?',
+                limit: _projectLocationLimit),
             const SizedBox(height: 12),
             TextFormField(
               controller: maxMembersController,
@@ -183,15 +185,19 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
   }
 
   TextFormField _requiredField(TextEditingController controller, String label,
-      {int maxLines = 1}) {
+      {int maxLines = 1, int limit = _storedTextLimit}) {
     return TextFormField(
         controller: controller,
         maxLines: maxLines,
         decoration: InputDecoration(
-            labelText: label, helperText: _storedTextHint, filled: true),
+            labelText: label,
+            suffix: limit < _storedTextLimit
+                ? _inputLength(controller, limit)
+                : null,
+            filled: true),
         validator: (value) => value == null || value.trim().isEmpty
             ? 'Заполни поле'
-            : _storedTextLengthError(value));
+            : _storedTextLengthError(value, limit));
   }
 
   List<String> _parseSkills(String value) => value
@@ -236,11 +242,15 @@ class _CreateProjectScreenState extends State<_CreateProjectScreen> {
 }
 
 class _ProfileScreen extends StatefulWidget {
-  const _ProfileScreen({required this.onLoggedOut, required this.active});
+  const _ProfileScreen({
+    required this.onLoggedOut,
+    required this.active,
+    required this.onMembershipChanged,
+  });
 
   final bool active;
-
   final VoidCallback onLoggedOut;
+  final VoidCallback onMembershipChanged;
 
   @override
   State<_ProfileScreen> createState() => _ProfileScreenState();
@@ -251,6 +261,7 @@ class _ProfileScreenState extends State<_ProfileScreen> {
   late final TextEditingController displayNameController;
   late final TextEditingController aboutController;
   late final TextEditingController skillsController;
+  final _membershipApi = ProjectApi();
   var saving = false;
   late Future<List<Project>> projectsFuture;
   late Future<List<Application>> applicationsFuture;
@@ -274,6 +285,24 @@ class _ProfileScreenState extends State<_ProfileScreen> {
 
   void _reloadActivity() => setState(_loadActivity);
 
+  void _membershipChanged() {
+    _reloadActivity();
+    widget.onMembershipChanged();
+  }
+
+  Future<void> _leaveTeam(Application application) async {
+    final changed = await _showMembershipDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      child: _MembershipReasonDialog(
+        title: 'Покинуть команду?',
+        subject: application.projectTitle,
+        submit: (reason) => _membershipApi.leaveTeam(application.id, reason),
+      ),
+    );
+    if (mounted && changed == true) _membershipChanged();
+  }
+
   @override
   void didUpdateWidget(covariant _ProfileScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -285,6 +314,7 @@ class _ProfileScreenState extends State<_ProfileScreen> {
     displayNameController.dispose();
     aboutController.dispose();
     skillsController.dispose();
+    _membershipApi.dispose();
     super.dispose();
   }
 
@@ -351,7 +381,8 @@ class _ProfileScreenState extends State<_ProfileScreen> {
             FutureBuilder<List<Project>>(
               future: projectsFuture,
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
                   return const Center(child: _TeamFinderLoader(compact: true));
                 }
                 if (snapshot.hasError) {
@@ -370,7 +401,23 @@ class _ProfileScreenState extends State<_ProfileScreen> {
                   for (final project in projects)
                     Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: _ProjectCard(project: project)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _ProjectCard(project: project),
+                            TextButton.icon(
+                              icon: const Icon(Icons.group_outlined),
+                              label: const Text('Участники'),
+                              onPressed: () => _showMembershipDialog<void>(
+                                context: context,
+                                child: _TeamMembersDialog(
+                                  project: project,
+                                  onMembershipChanged: _membershipChanged,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )),
                 ]);
               },
             ),
@@ -381,7 +428,8 @@ class _ProfileScreenState extends State<_ProfileScreen> {
             FutureBuilder<List<Application>>(
               future: applicationsFuture,
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
                   return const Center(child: _TeamFinderLoader(compact: true));
                 }
                 if (snapshot.hasError) {
@@ -398,7 +446,12 @@ class _ProfileScreenState extends State<_ProfileScreen> {
                         child: Padding(
                             padding: const EdgeInsets.all(12),
                             child: _RequestCard(
-                                application: application, canManage: false))),
+                              application: application,
+                              canManage: false,
+                              onLeave: application.status == 'ACCEPTED'
+                                  ? () => _leaveTeam(application)
+                                  : null,
+                            ))),
                 ]);
               },
             ),
@@ -464,12 +517,17 @@ class _SectionPage extends StatelessWidget {
 }
 
 class _RequestCard extends StatelessWidget {
-  const _RequestCard(
-      {required this.application, this.onStatusChanged, this.canManage = true});
+  const _RequestCard({
+    required this.application,
+    this.onStatusChanged,
+    this.canManage = true,
+    this.onLeave,
+  });
 
   final Application application;
   final VoidCallback? onStatusChanged;
   final bool canManage;
+  final VoidCallback? onLeave;
 
   @override
   Widget build(BuildContext context) {
@@ -515,6 +573,11 @@ class _RequestCard extends StatelessWidget {
               ],
             ),
         ]),
+        if (onLeave != null)
+          TextButton(
+            onPressed: onLeave,
+            child: const Text('Покинуть команду'),
+          ),
       ],
     );
   }

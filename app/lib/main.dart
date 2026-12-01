@@ -7,20 +7,49 @@ import 'package:http/http.dart' as http;
 
 import 'models/project.dart';
 import 'models/application.dart';
+import 'models/team_member.dart';
+import 'models/team_notification.dart';
 import 'services/project_api.dart';
 import 'services/auth_service.dart';
 
 part 'theme.dart';
 part 'screens/shell.dart';
 part 'screens/secondary_screens.dart';
+part 'screens/team_screens.dart';
+part 'screens/notifications_screen.dart';
 part 'screens/project_details_screen.dart';
 part 'screens/auth_screen.dart';
 
 const _storedTextLimit = 255;
-const _storedTextHint = 'До $_storedTextLimit символов';
+const _projectTitleLimit = 80;
+const _projectTypeLimit = 40;
+const _projectLocationLimit = 100;
+const _projectSkillLimit = 50;
+const _applicationSkillsLimit = 150;
 
-String? _storedTextLengthError(String? value) =>
-    (value?.runes.length ?? 0) > _storedTextLimit ? _storedTextHint : null;
+String? _storedTextLengthError(String? value, [int limit = _storedTextLimit]) =>
+    (value?.runes.length ?? 0) > limit ? 'До $limit символов' : null;
+
+Widget _inputLength(TextEditingController controller, int limit) {
+  return ValueListenableBuilder<TextEditingValue>(
+    valueListenable: controller,
+    builder: (context, value, _) {
+      final length = value.text.runes.length;
+      return Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: Text(
+          '$length/$limit',
+          semanticsLabel: '$length из $limit символов',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: length > limit
+                    ? Theme.of(context).colorScheme.error
+                    : _TF.muted,
+              ),
+        ),
+      );
+    },
+  );
+}
 
 void main() {
   runApp(const TeamFinderApp());
@@ -492,6 +521,8 @@ class _BottomNavigation extends StatelessWidget {
         NavigationDestination(icon: Icon(Icons.add), label: 'Создать'),
         NavigationDestination(
             icon: Icon(Icons.person_outline), label: 'Профиль'),
+        NavigationDestination(
+            icon: Icon(Icons.notifications_none), label: 'Уведомления'),
       ],
     );
   }

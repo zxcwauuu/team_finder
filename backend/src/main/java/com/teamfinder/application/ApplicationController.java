@@ -27,6 +27,25 @@ public class ApplicationController {
         return applicationStore.findOutgoing(currentUserId(authentication));
     }
 
+    @GetMapping("/projects/{projectId}/members")
+    public List<TeamMemberResponse> getMembers(@PathVariable Long projectId, Authentication authentication) {
+        return applicationStore.findMembers(projectId, currentUserId(authentication));
+    }
+
+    @PostMapping("/applications/{applicationId}/remove")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeMember(@PathVariable Long applicationId, @Valid @RequestBody MembershipEndRequest request,
+                             Authentication authentication) {
+        applicationStore.endMembership(applicationId, currentUserId(authentication), request.reason(), true);
+    }
+
+    @PostMapping("/applications/{applicationId}/leave")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void leaveTeam(@PathVariable Long applicationId, @Valid @RequestBody MembershipEndRequest request,
+                          Authentication authentication) {
+        applicationStore.endMembership(applicationId, currentUserId(authentication), request.reason(), false);
+    }
+
     @PostMapping("/projects/{projectId}/applications")
     @ResponseStatus(HttpStatus.CREATED)
     public ApplicationResponse createApplication(

@@ -36,6 +36,8 @@ class Application {
         'PENDING' => 'На рассмотрении',
         'ACCEPTED' => 'Принята',
         'REJECTED' => 'Отклонена',
+        'LEFT' => 'Покинул команду',
+        'REMOVED' => 'Исключён из команды',
         _ => status,
       };
 }

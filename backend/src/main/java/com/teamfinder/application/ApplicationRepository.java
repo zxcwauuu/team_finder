@@ -10,6 +10,8 @@ import java.util.Optional;
 public interface ApplicationRepository extends JpaRepository<ApplicationEntity, Long> {
     List<ApplicationEntity> findByApplicantUserId(Long userId);
 
+    List<ApplicationEntity> findByProjectIdAndStatusOrderById(Long projectId, String status);
+
     boolean existsByProjectIdAndApplicantUserId(Long projectId, Long userId);
 
     @Query("select a.projectId from ApplicationEntity a where a.id = :id")
