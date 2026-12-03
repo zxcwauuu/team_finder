@@ -364,6 +364,12 @@ class TeamFinderIntegrationTest {
         mockMvc.perform(get("/api/projects"))
                 .andExpect(jsonPath("$[0].currentMembers").value(2))
                 .andExpect(jsonPath("$[0].status").value("Команда набрана"));
+        mockMvc.perform(get("/api/projects/" + project))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentMembers").value(2))
+                .andExpect(jsonPath("$.status").value("Команда набрана"));
+        mockMvc.perform(get("/api/projects/999999"))
+                .andExpect(status().isNotFound());
         var third = registerAndGetToken("third@example.com", "Third");
         submitApplication(project, third)
                 .andExpect(status().isConflict())
@@ -389,6 +395,10 @@ class TeamFinderIntegrationTest {
         mockMvc.perform(get("/api/projects"))
                 .andExpect(jsonPath("$[0].currentMembers").value(1))
                 .andExpect(jsonPath("$[0].status").value("Открыт"));
+        mockMvc.perform(get("/api/projects/" + project))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentMembers").value(1))
+                .andExpect(jsonPath("$.status").value("Открыт"));
         submitApplication(project, third).andExpect(status().isCreated());
         changeStatus(pending, owner, "ACCEPTED").andExpect(status().isOk());
         mockMvc.perform(get("/api/projects")).andExpect(jsonPath("$[0].currentMembers").value(2));
@@ -416,18 +426,24 @@ class TeamFinderIntegrationTest {
                 .andExpect(jsonPath("$[0].actorName").value("Third"));
 
         var members = "/api/projects/" + project + "/members";
+        mockMvc.perform(get(members))
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(get(members).header("Authorization", bearer(outsider)))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get(members).header("Authorization", bearer(first)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3))
-                .andExpect(jsonPath("$[0].contacts").value("@applicant"));
+                .andExpect(jsonPath("$[0].contacts").value("@applicant"))
+                .andExpect(jsonPath("$[1].contacts").doesNotExist())
+                .andExpect(jsonPath("$[2].contacts").doesNotExist());
         mockMvc.perform(get(members).header("Authorization", bearer(owner)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].applicationId").value(firstApplication))
                 .andExpect(jsonPath("$[0].displayName").value("First"))
-                .andExpect(jsonPath("$[0].contacts").value("@applicant"));
+                .andExpect(jsonPath("$[0].contacts").value("@applicant"))
+                .andExpect(jsonPath("$[1].contacts").value("@applicant"))
+                .andExpect(jsonPath("$[2].contacts").value("@applicant"));
         endMembership(firstApplication, outsider, "leave", "Reason").andExpect(status().isForbidden());
         endMembership(firstApplication, second, "remove", "Reason").andExpect(status().isForbidden());
         endMembership(firstApplication, owner, "remove", "  \t ").andExpect(status().isBadRequest());

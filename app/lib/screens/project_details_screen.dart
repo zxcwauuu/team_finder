@@ -133,6 +133,17 @@ class _ProjectDetailsScreenState extends State<ProjectDetailsScreen> {
     }
   }
 
+  Future<void> _refreshProject() async {
+    try {
+      final updated = await _api.getProject(_project.id);
+      if (mounted) {
+        setState(() => _project = updated);
+      }
+    } catch (_) {
+      // Keep current state if transient refresh fails.
+    }
+  }
+
   void _openMembers({required bool isOwner}) {
     _showMembershipDialog<void>(
       context: context,
@@ -146,6 +157,7 @@ class _ProjectDetailsScreenState extends State<ProjectDetailsScreen> {
         isOwner: isOwner,
         onMembershipChanged: () {
           widget.onProjectChanged?.call();
+          unawaited(_refreshProject());
         },
       ),
     );
@@ -206,9 +218,20 @@ class _ProjectDetailsScreenState extends State<ProjectDetailsScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Expanded(
-                              child: Text('⌖ ${_project.location}',
-                                  style: const TextStyle(
-                                      color: Color(0xFFBBBBBB), fontSize: 12)),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.location_on_outlined,
+                                      size: 14, color: Color(0xFFBBBBBB)),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(_project.location,
+                                        style: const TextStyle(
+                                            color: Color(0xFFBBBBBB),
+                                            fontSize: 12)),
+                                  ),
+                                ],
+                              ),
                             ),
                             Text(
                                 _project.deadline != null

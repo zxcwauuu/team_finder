@@ -79,8 +79,12 @@ public class ApplicationStore {
             throw new ApplicationForbiddenException();
         }
         return repository.findByProjectIdAndStatusOrderById(projectId, "ACCEPTED").stream()
-                .map(application -> new TeamMemberResponse(
-                        application.getId(), memberName(application), application.getContacts()))
+                .map(application -> {
+                    var isSender = application.getApplicantUser() != null
+                            && application.getApplicantUser().getId().equals(userId);
+                    var contacts = (isOwner || isSender) ? application.getContacts() : null;
+                    return new TeamMemberResponse(application.getId(), memberName(application), contacts);
+                })
                 .toList();
     }
 

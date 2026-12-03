@@ -53,6 +53,19 @@ public class ProjectStore {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public ProjectResponse findById(Long projectId, Long currentUserId) {
+        var project = repository.findByIdWithDetails(projectId)
+                .orElseThrow(ApplicationNotFoundException::new);
+        ApplicationEntity myApplication = currentUserId == null
+                ? null
+                : applicationRepository.findByApplicantUserId(currentUserId).stream()
+                        .filter(app -> app.getProjectId().equals(projectId))
+                        .findFirst()
+                        .orElse(null);
+        return toResponse(project, myApplication);
+    }
+
     public ProjectResponse create(ProjectRequest request, Long userId) {
         var user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Недействительная сессия"));

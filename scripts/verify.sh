@@ -16,7 +16,7 @@ echo "==> Flutter: format, analyze, test, web build"
   dart format --output=none --set-exit-if-changed .
   flutter analyze
   flutter test
-  flutter build web
+  flutter build web --no-web-resources-cdn
 )
 
 echo "==> All checks passed"

@@ -26,7 +26,7 @@
 ```bash
 docker compose -f infrastructure/docker-compose.yml up -d
 cd backend && ./mvnw spring-boot:run
-cd app && flutter run -d web-server --web-hostname 127.0.0.1 --web-port 8081
+cd app && flutter run -d web-server --no-web-resources-cdn --web-hostname 127.0.0.1 --web-port 8081
 ```
 
 Полная автоматическая проверка (тесты бэкенда с Testcontainers + формат, анализ, тесты и web-сборка Flutter):

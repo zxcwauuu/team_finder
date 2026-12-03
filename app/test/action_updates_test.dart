@@ -422,4 +422,90 @@ void main() {
               return jsonResponse([]);
             }));
   });
+
+  testWidgets(
+      'open ProjectDetailsScreen refreshes count and status after removing member',
+      (tester) async {
+    AuthService.instance.session = const AuthSession(
+      token: 'test-token',
+      user: AuthUser(id: 7, email: 'owner@example.com', displayName: 'Автор'),
+    );
+    var removed = false;
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Подробнее'), 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(FeedScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Подробнее'));
+      await tester.pumpAndSettle();
+      expect(find.text('2/2 участника'), findsOneWidget);
+      expect(find.text('• Команда набрана'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Участники'), 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(ProjectDetailsScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      await tester.tap(find.text('Участники'));
+      await tester.pumpAndSettle();
+      expect(find.text('Сергей'), findsOneWidget);
+      await tester.tap(find.text('Исключить'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.descendant(
+              of: find.widgetWithText(AlertDialog, 'Причина'),
+              matching: find.byType(TextFormField)),
+          'Изменение состава');
+      await tester.tap(find.text('Подтвердить'));
+      await tester.pumpAndSettle();
+      expect(removed, isTrue);
+      await tester.tap(find.text('Закрыть'));
+      await tester.pumpAndSettle();
+      expect(find.text('1/2 участника'), findsOneWidget);
+      expect(find.text('2/2 участника'), findsNothing);
+      await tester.scrollUntilVisible(find.text('• Открыт'), -300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(ProjectDetailsScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      expect(find.text('• Открыт'), findsOneWidget);
+      expect(find.text('• Команда набрана'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+        () => MockClient((request) async {
+              final currentProject = {
+                ...project(2),
+                'currentMembers': removed ? 1 : 2,
+                'status': removed ? 'Открыт' : 'Команда набрана',
+              };
+              if (request.url.path == '/api/projects') {
+                return jsonResponse([currentProject]);
+              }
+              if (request.url.path == '/api/projects/3') {
+                return jsonResponse(currentProject);
+              }
+              if (request.url.path == '/api/projects/3/members') {
+                return jsonResponse(removed
+                    ? []
+                    : [
+                        {
+                          'applicationId': 11,
+                          'displayName': 'Сергей',
+                          'contacts': '@sergey',
+                        }
+                      ]);
+              }
+              if (request.url.path == '/api/applications/11/remove') {
+                removed = true;
+                return http.Response('', 204);
+              }
+              return jsonResponse([]);
+            }));
+  });
 }

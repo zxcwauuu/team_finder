@@ -21,6 +21,11 @@ public class ProjectController {
         return projectStore.findAll(optionalUserId(authentication));
     }
 
+    @GetMapping("/projects/{projectId}")
+    public ProjectResponse getProject(@PathVariable Long projectId, Authentication authentication) {
+        return projectStore.findById(projectId, optionalUserId(authentication));
+    }
+
     @GetMapping("/users/me/projects")
     public List<ProjectResponse> getMyProjects(Authentication authentication) {
         return projectStore.findByOwner(currentUserId(authentication));

@@ -24,9 +24,9 @@ flutter run
 
 ```bash
 flutter run --dart-define=API_BASE_URL=https://api.example.com
-flutter build web --dart-define=API_BASE_URL=https://api.example.com
+flutter build web --no-web-resources-cdn --dart-define=API_BASE_URL=https://api.example.com
 flutter build apk --dart-define=API_BASE_URL=https://api.example.com
 flutter build ipa --dart-define=API_BASE_URL=https://api.example.com
 ```
 
-Если web и API обслуживаются на одном домене (через Caddy/Nginx), достаточно `flutter build web`.
+Если web и API обслуживаются на одном домене (через Caddy/Nginx), достаточно `flutter build web --no-web-resources-cdn`. Флаг `--no-web-resources-cdn` (в связке с `web/flutter_bootstrap.js`) гарантирует локальную загрузку CanvasKit без зависимости от Google CDN.

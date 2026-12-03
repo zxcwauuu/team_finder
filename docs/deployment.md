@@ -9,7 +9,7 @@
 
    ```bash
    (cd backend && mvn package -DskipTests)
-   (cd app && flutter build web)
+   (cd app && flutter build web --no-web-resources-cdn)
    ```
 
    Сборку можно выполнить на отдельной машине и перенести `backend/target/teamfinder-backend-0.0.1-SNAPSHOT.jar` и `app/build/web/` на сервер в те же пути.

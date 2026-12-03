@@ -43,8 +43,25 @@
 
   <title>TeamFinder — поиск команды</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #0B0B0B;
+      color: #F5F5F2;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #tf-boot {
+      min-height: 100%;
+      display: grid;
+      place-items: center;
+      color: #A6A6A6;
+      font-size: 14px;
+    }
+  </style>
 </head>
 <body>
+  <div id="tf-boot">Загрузка TeamFinder…</div>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

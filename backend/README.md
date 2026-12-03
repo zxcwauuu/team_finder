@@ -9,6 +9,7 @@
 - `GET /api/users/me` — текущий профиль пользователя;
 - `PUT /api/users/me` — обновление имени, описания, навыков и контактов профиля;
 - `GET /api/projects` — список проектов от новых к старым (для авторизованного пользователя включает `myApplicationId` и `myApplicationStatus`);
+- `GET /api/projects/{projectId}` — детали проекта по ID;
 - `POST /api/projects` — создание проекта;
 - `PUT /api/projects/{projectId}` — редактирование проекта (только владелец; размер команды не ниже текущего числа участников);
 - `PATCH /api/projects/{projectId}/status` — переключение набора `OPEN` / `CLOSED` (только владелец);
@@ -19,7 +20,7 @@
 - `DELETE /api/applications/{applicationId}` — отзыв собственной заявки на рассмотрении (`PENDING`);
 - `GET /api/applications` — входящие заявки на проекты текущего владельца;
 - `PATCH /api/applications/{applicationId}/status` — принятие (`ACCEPTED`) или отклонение (`REJECTED`) заявки владельцем проекта;
-- `GET /api/projects/{projectId}/members` — состав команды с контактами (доступен владельцу и принятым участникам);
+- `GET /api/projects/{projectId}/members` — состав команды (доступен владельцу и принятым участникам; `contacts` возвращаются только владельцу и самому отправителю заявки);
 - `POST /api/applications/{applicationId}/remove` — исключение принятого участника владельцем с указанием причины (`reason`);
 - `POST /api/applications/{applicationId}/leave` — выход принятого участника из команды с указанием причины (`reason`);
 - `GET /api/users/me/notifications` — уведомления текущего пользователя (со статусами `read` и `forSelf`);

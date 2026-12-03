@@ -172,6 +172,25 @@ paths:
           description: Требуется авторизация
 
   /api/projects/{projectId}:
+    get:
+      summary: Детали проекта по ID (публичный; при наличии JWT включает статус заявки пользователя)
+      security: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Карточка проекта
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        '404':
+          description: Проект не найден
     put:
       summary: Редактировать проект (только владелец)
       parameters:
@@ -409,7 +428,7 @@ paths:
 
   /api/projects/{projectId}/members:
     get:
-      summary: Список принятых участников проекта (доступен владельцу и принятым участникам)
+      summary: Список принятых участников проекта (доступен владельцу и принятым участникам; contacts видны только владельцу и самому отправителю)
       parameters:
         - name: projectId
           in: path

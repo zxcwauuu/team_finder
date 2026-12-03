@@ -44,6 +44,16 @@ class ProjectApi {
         .toList();
   }
 
+  Future<Project> getProject(int id) async {
+    final response = await _client
+        .get(apiUri('projects/$id'), headers: _headers)
+        .timeout(const Duration(seconds: 5));
+    if (response.statusCode != 200) {
+      await _throwForResponse(response, 'Не удалось загрузить проект');
+    }
+    return Project.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
   Future<Application?> createApplication({
     required int projectId,
     required String about,
