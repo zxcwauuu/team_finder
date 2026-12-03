@@ -133,6 +133,36 @@ class _ProjectDetailsScreenState extends State<ProjectDetailsScreen> {
     }
   }
 
+  void _applyLeftState() {
+    setState(() {
+      _project = _project.copyWith(
+        currentMembers:
+            _project.currentMembers > 1 ? _project.currentMembers - 1 : 1,
+        myApplicationStatus: 'LEFT',
+      );
+    });
+    widget.onProjectChanged?.call();
+    unawaited(_refreshProject());
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Ты покинул команду')));
+  }
+
+  Future<void> _leaveTeam() async {
+    final applicationId = _project.myApplicationId;
+    if (applicationId == null) return;
+    final changed = await _showMembershipDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      child: _MembershipReasonDialog(
+        title: 'Покинуть команду?',
+        subject: _project.title,
+        submit: (reason) => _api.leaveTeam(applicationId, reason),
+      ),
+    );
+    if (!mounted || changed != true) return;
+    _applyLeftState();
+  }
+
   Future<void> _refreshProject() async {
     try {
       final updated = await _api.getProject(_project.id);
@@ -144,8 +174,8 @@ class _ProjectDetailsScreenState extends State<ProjectDetailsScreen> {
     }
   }
 
-  void _openMembers({required bool isOwner}) {
-    _showMembershipDialog<void>(
+  Future<void> _openMembers({required bool isOwner}) async {
+    final left = await _showMembershipDialog<bool>(
       context: context,
       child: _TeamMembersDialog(
         projectId: _project.id,
@@ -155,12 +185,17 @@ class _ProjectDetailsScreenState extends State<ProjectDetailsScreen> {
                 _project.author)
             : _project.author,
         isOwner: isOwner,
-        onMembershipChanged: () {
-          widget.onProjectChanged?.call();
-          unawaited(_refreshProject());
-        },
+        leaveApplicationId: isOwner ? null : _project.myApplicationId,
+        onMembershipChanged: isOwner
+            ? () {
+                widget.onProjectChanged?.call();
+                unawaited(_refreshProject());
+              }
+            : null,
       ),
     );
+    if (!mounted || left != true) return;
+    _applyLeftState();
   }
 
   @override
@@ -351,10 +386,26 @@ class _ProjectDetailsScreenState extends State<ProjectDetailsScreen> {
                         const Text('Ты в команде',
                             style: TextStyle(color: _TF.lime)),
                         const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          onPressed: () => _openMembers(isOwner: false),
-                          icon: const Icon(Icons.group_outlined),
-                          label: const Text('Команда'),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _openMembers(isOwner: false),
+                              icon: const Icon(Icons.group_outlined),
+                              label: const Text('Команда'),
+                            ),
+                            if (_project.myApplicationId != null)
+                              TextButton.icon(
+                                onPressed: _busy ? null : _leaveTeam,
+                                style: TextButton.styleFrom(
+                                    foregroundColor: _TF.danger),
+                                icon: const Icon(Icons.logout),
+                                label: const Text('Покинуть команду'),
+                              ),
+                          ],
                         ),
                       ],
                     )

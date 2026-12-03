@@ -154,7 +154,11 @@ class _ProfileScreenState extends State<_ProfileScreen> {
         submit: (reason) => _membershipApi.leaveTeam(application.id, reason),
       ),
     );
-    if (mounted && changed == true) _membershipChanged();
+    if (mounted && changed == true) {
+      _membershipChanged();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Ты покинул команду')));
+    }
   }
 
   @override
@@ -378,7 +382,9 @@ class _ProfileScreenState extends State<_ProfileScreen> {
                                   ? () => _withdrawApplication(application)
                                   : null,
                               onViewTeam: application.status == 'ACCEPTED'
-                                  ? () => _showMembershipDialog<void>(
+                                  ? () async {
+                                      final left =
+                                          await _showMembershipDialog<bool>(
                                         context: context,
                                         child: _TeamMembersDialog(
                                           projectId: application.projectId,
@@ -389,8 +395,18 @@ class _ProfileScreenState extends State<_ProfileScreen> {
                                           ownerContacts:
                                               application.ownerContacts,
                                           isOwner: false,
+                                          leaveApplicationId: application.id,
                                         ),
-                                      )
+                                      );
+                                      if (!context.mounted || left != true) {
+                                        return;
+                                      }
+                                      _membershipChanged();
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(const SnackBar(
+                                              content:
+                                                  Text('Ты покинул команду')));
+                                    }
                                   : null,
                               onLeave: application.status == 'ACCEPTED'
                                   ? () => _leaveTeam(application)

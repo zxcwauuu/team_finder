@@ -508,4 +508,172 @@ void main() {
               return jsonResponse([]);
             }));
   });
+
+  testWidgets(
+      'accepted member can leave team directly from ProjectDetailsScreen',
+      (tester) async {
+    AuthService.instance.session = const AuthSession(
+      token: 'test-token',
+      user:
+          AuthUser(id: 7, email: 'member@example.com', displayName: 'Участник'),
+    );
+    var left = false;
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Подробнее'), 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(FeedScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Подробнее'));
+      await tester.pumpAndSettle();
+      expect(find.text('2/2 участника'), findsOneWidget);
+      expect(find.text('• Команда набрана'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Покинуть команду'), 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(ProjectDetailsScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      expect(find.text('Ты в команде'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Команда'), findsOneWidget);
+      await tester.tap(find.text('Покинуть команду'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Подтвердить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Укажи причину'), findsOneWidget);
+      expect(left, isFalse);
+      await tester.enterText(
+          find.descendant(
+              of: find.widgetWithText(AlertDialog, 'Покинуть команду?'),
+              matching: find.byType(TextFormField)),
+          'Не успеваю');
+      await tester.tap(find.text('Подтвердить'));
+      await tester.pumpAndSettle();
+      expect(left, isTrue);
+      expect(find.text('Покинуть команду'), findsNothing);
+      expect(find.text('Ты покинул команду'), findsWidgets);
+      expect(find.text('1/2 участника'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('• Открыт'), -300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(ProjectDetailsScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      expect(find.text('• Открыт'), findsOneWidget);
+      expect(find.text('• Команда набрана'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+        () => MockClient((request) async {
+              final currentProject = {
+                ...project(2),
+                'ownerId': 9,
+                'currentMembers': left ? 1 : 2,
+                'status': left ? 'Открыт' : 'Команда набрана',
+                'myApplicationId': 8,
+                'myApplicationStatus': left ? 'LEFT' : 'ACCEPTED',
+              };
+              if (request.url.path == '/api/projects') {
+                return jsonResponse([currentProject]);
+              }
+              if (request.url.path == '/api/projects/3') {
+                return jsonResponse(currentProject);
+              }
+              if (request.method == 'POST' &&
+                  request.url.path == '/api/applications/8/leave') {
+                expect(jsonDecode(request.body), {'reason': 'Не успеваю'});
+                left = true;
+                return http.Response('', 204);
+              }
+              return jsonResponse([]);
+            }));
+  });
+
+  testWidgets(
+      'accepted member can leave team from team members dialog on ProjectDetailsScreen',
+      (tester) async {
+    AuthService.instance.session = const AuthSession(
+      token: 'test-token',
+      user:
+          AuthUser(id: 7, email: 'member@example.com', displayName: 'Участник'),
+    );
+    var left = false;
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Подробнее'), 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(FeedScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Подробнее'));
+      await tester.pumpAndSettle();
+      final teamButton = find.widgetWithText(OutlinedButton, 'Команда');
+      await tester.scrollUntilVisible(teamButton, 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(ProjectDetailsScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      await tester.tap(teamButton);
+      await tester.pumpAndSettle();
+      final leaveInDialog = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Покинуть команду'));
+      expect(leaveInDialog, findsOneWidget);
+      await tester.tap(leaveInDialog);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.descendant(
+              of: find.widgetWithText(AlertDialog, 'Покинуть команду?'),
+              matching: find.byType(TextFormField)),
+          'Другие планы');
+      await tester.tap(find.text('Подтвердить'));
+      await tester.pumpAndSettle();
+      expect(left, isTrue);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Ты покинул команду'), findsWidgets);
+      expect(find.text('1/2 участника'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+        () => MockClient((request) async {
+              final currentProject = {
+                ...project(2),
+                'ownerId': 9,
+                'currentMembers': left ? 1 : 2,
+                'status': left ? 'Открыт' : 'Команда набрана',
+                'myApplicationId': 8,
+                'myApplicationStatus': left ? 'LEFT' : 'ACCEPTED',
+              };
+              if (request.url.path == '/api/projects') {
+                return jsonResponse([currentProject]);
+              }
+              if (request.url.path == '/api/projects/3') {
+                return jsonResponse(currentProject);
+              }
+              if (request.url.path == '/api/projects/3/members') {
+                return jsonResponse([
+                  {
+                    'applicationId': 8,
+                    'displayName': 'Участник',
+                    'contacts': '@member',
+                  }
+                ]);
+              }
+              if (request.method == 'POST' &&
+                  request.url.path == '/api/applications/8/leave') {
+                expect(jsonDecode(request.body), {'reason': 'Другие планы'});
+                left = true;
+                return http.Response('', 204);
+              }
+              return jsonResponse([]);
+            }));
+  });
 }

@@ -53,6 +53,7 @@ class _TeamMembersDialog extends StatefulWidget {
     required this.ownerName,
     this.ownerContacts,
     this.isOwner = true,
+    this.leaveApplicationId,
     this.onMembershipChanged,
   });
 
@@ -61,6 +62,7 @@ class _TeamMembersDialog extends StatefulWidget {
   final String ownerName;
   final String? ownerContacts;
   final bool isOwner;
+  final int? leaveApplicationId;
   final VoidCallback? onMembershipChanged;
 
   @override
@@ -96,6 +98,23 @@ class _TeamMembersDialogState extends State<_TeamMembersDialog> {
     if (!mounted || changed != true) return;
     _reload();
     widget.onMembershipChanged?.call();
+  }
+
+  Future<void> _leave() async {
+    final applicationId = widget.leaveApplicationId;
+    if (applicationId == null) return;
+    final changed = await _showMembershipDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      child: _MembershipReasonDialog(
+        title: 'Покинуть команду?',
+        subject: widget.projectTitle,
+        submit: (reason) => _api.leaveTeam(applicationId, reason),
+      ),
+    );
+    if (!mounted || changed != true) return;
+    widget.onMembershipChanged?.call();
+    Navigator.of(context).pop(true);
   }
 
   @override
@@ -164,6 +183,12 @@ class _TeamMembersDialogState extends State<_TeamMembersDialog> {
         ),
       ),
       actions: [
+        if (!widget.isOwner && widget.leaveApplicationId != null)
+          TextButton(
+            onPressed: _leave,
+            style: TextButton.styleFrom(foregroundColor: _TF.danger),
+            child: const Text('Покинуть команду'),
+          ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Закрыть'),
