@@ -195,9 +195,21 @@ class _AuthScreenState extends State<_AuthScreen> {
       if (mounted) {
         setState(() => errorMessage = 'Проверь соединение и попробуй ещё раз.');
       }
-    } catch (_) {
+    } on StateError catch (error) {
       if (mounted) {
-        setState(() => errorMessage = 'Проверь данные и попробуй ещё раз');
+        setState(() => errorMessage = error.message);
+      }
+    } catch (error) {
+      if (mounted) {
+        final text = error.toString();
+        final isTls = text.contains('HandshakeException') ||
+            text.contains('TlsException') ||
+            text.contains('CERTIFICATE_VERIFY_FAILED');
+        setState(() {
+          errorMessage = isTls
+              ? 'Ошибка SSL/TLS-соединения. Проверь дату на ПК, антивирус или VPN.'
+              : 'Не удалось выполнить запрос: $text';
+        });
       }
     } finally {
       if (mounted) setState(() => submitting = false);

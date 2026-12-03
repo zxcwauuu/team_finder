@@ -51,7 +51,20 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($apiUrl)) {
             $apiUrl = "https://teamfinder.64-188-96-25.sslip.io"
           }
-          flutter build windows --release --dart-define="API_BASE_URL=$apiUrl"
+          $definesPath = Join-Path (Get-Location) "dart_defines.json"
+          $json = @{ API_BASE_URL = $apiUrl } | ConvertTo-Json -Compress
+          [System.IO.File]::WriteAllText($definesPath, $json, [System.Text.UTF8Encoding]::new($false))
+          try {
+            flutter build windows --release --dart-define-from-file=dart_defines.json
+          } finally {
+            Remove-Item -Path $definesPath -Force -ErrorAction SilentlyContinue
+          }
+          $appSo = "build\windows\x64\runner\Release\data\app.so"
+          $hostName = ([Uri]$apiUrl).Host
+          $ascii = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($appSo))
+          if (-not $ascii.Contains($hostName)) {
+            throw "API_BASE_URL host '$hostName' was not embedded in $appSo"
+          }
 
       - name: Build Inno Setup installer
         run: |

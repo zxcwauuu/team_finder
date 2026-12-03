@@ -88,4 +88,38 @@ void main() {
               return http.Response('[]', 200);
             }));
   });
+
+  testWidgets(
+      'auth screen surfaces StateError and TLS errors instead of generic message',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var attempt = 0;
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const TeamFinderApp());
+      await tester.pumpAndSettle();
+      Finder input(String label) => find.byWidgetPredicate((widget) =>
+          widget is TextField && widget.decoration?.labelText == label);
+      await tester.enterText(input('Email'), 'anna@example.com');
+      await tester.enterText(input('Пароль'), 'password123');
+      await tester.tap(find.widgetWithText(FilledButton, 'Войти'));
+      await tester.pumpAndSettle();
+      expect(find.text('Укажите API_BASE_URL при сборке приложения.'),
+          findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Войти'));
+      await tester.pumpAndSettle();
+      expect(
+          find.text(
+              'Ошибка SSL/TLS-соединения. Проверь дату на ПК, антивирус или VPN.'),
+          findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+        () => MockClient((request) async {
+              attempt++;
+              if (attempt == 1) {
+                throw StateError('Укажите API_BASE_URL при сборке приложения.');
+              }
+              throw Exception('HandshakeException: CERTIFICATE_VERIFY_FAILED');
+            }));
+  });
 }
