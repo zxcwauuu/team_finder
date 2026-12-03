@@ -34,8 +34,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 var claims = Jwts.parser().verifyWith(signingKey).build()
                         .parseSignedClaims(header.substring(7)).getPayload();
+                var subject = claims.getSubject();
+                if (subject == null) {
+                    throw new IllegalArgumentException("Missing subject");
+                }
+                Long.parseLong(subject);
                 var authentication = new UsernamePasswordAuthenticationToken(
-                        claims.getSubject(), null, List.of());
+                        subject, null, List.of());
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (RuntimeException ignored) {

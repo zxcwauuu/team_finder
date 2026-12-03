@@ -57,12 +57,14 @@ void main() {
       await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
       await tester.pumpAndSettle();
     }, () => MockClient(respondWithProjects));
+    final feedScroll = find
+        .descendant(
+            of: find.byType(FeedScreen), matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(find.text('EcoTrack — умный город'), 300,
+        scrollable: feedScroll);
     final details = find.text('Подробнее').first;
-    await tester.scrollUntilVisible(details, 300,
-        scrollable: find
-            .descendant(
-                of: find.byType(FeedScreen), matching: find.byType(Scrollable))
-            .first);
+    await tester.ensureVisible(details);
     await tester.pumpAndSettle();
     await tester.tap(details);
     await tester.pumpAndSettle();

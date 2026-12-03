@@ -22,6 +22,10 @@ void main() {
         location: 'Online'),
     'application': (api) => api.createApplication(
         projectId: 1, about: 'Developer', skills: 'Dart', contacts: '@test'),
+    'applicationStatus': (api) =>
+        api.updateApplicationStatus(id: 1, status: 'ACCEPTED'),
+    'profileUpdate': (_) => AuthService.instance
+        .updateProfile(displayName: 'Test', about: 'Bio', skills: ['Dart']),
   };
 
   for (final operation in operations.entries) {

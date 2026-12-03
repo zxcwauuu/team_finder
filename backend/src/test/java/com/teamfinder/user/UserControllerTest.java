@@ -64,10 +64,11 @@ class UserControllerTest {
                         .with(authentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
                                 "1", null, java.util.List.of())))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"displayName\":\"Анна Смирнова\",\"about\":\"Дизайнер\",\"skills\":[\"Figma\",\"UX research\"]}"))
+                        .content("{\"displayName\":\"Анна Смирнова\",\"about\":\"Дизайнер\",\"skills\":[\"Figma\",\"UX research\"],\"contacts\":\"@anna\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.displayName").value("Анна Смирнова"))
                 .andExpect(jsonPath("$.about").value("Дизайнер"))
-                .andExpect(jsonPath("$.skills[0]").value("Figma"));
+                .andExpect(jsonPath("$.skills[0]").value("Figma"))
+                .andExpect(jsonPath("$.contacts").value("@anna"));
     }
 }

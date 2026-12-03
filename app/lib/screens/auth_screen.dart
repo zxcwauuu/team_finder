@@ -182,6 +182,10 @@ class _AuthScreenState extends State<_AuthScreen> {
         );
       }
       if (mounted) widget.onAuthenticated();
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() => errorMessage = error.message);
+      }
     } on TimeoutException {
       if (mounted) {
         setState(() =>

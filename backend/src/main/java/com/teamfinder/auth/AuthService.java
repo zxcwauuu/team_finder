@@ -5,6 +5,7 @@ import com.teamfinder.user.UserRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -37,9 +38,13 @@ public class AuthService {
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email уже зарегистрирован");
         }
-        var user = userRepository.save(new UserEntity(
-                email, passwordEncoder.encode(request.password()), request.displayName().trim()));
-        return responseFor(user);
+        try {
+            var user = userRepository.saveAndFlush(new UserEntity(
+                    email, passwordEncoder.encode(request.password()), request.displayName().trim()));
+            return responseFor(user);
+        } catch (DataIntegrityViolationException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email уже зарегистрирован");
+        }
     }
 
     public AuthResponse login(LoginRequest request) {
@@ -71,7 +76,7 @@ public class AuthService {
                         .filter(skill -> !skill.isBlank())
                         .toList();
         return new UserResponse(user.getId(), user.getEmail(), user.getDisplayName(),
-                user.getAbout(), skills);
+                user.getAbout(), skills, user.getContacts());
     }
 
     private String normalizeEmail(String email) {

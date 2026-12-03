@@ -9,5 +9,6 @@ import java.util.List;
 public record ProfileUpdateRequest(
         @NotBlank @Size(max = 255) String displayName,
         @NotNull @Size(max = 2000) String about,
-        @NotNull @Size(max = 20) List<@NotBlank @Size(max = 50) String> skills) {
+        @NotNull @Size(max = 20) List<@NotBlank @Size(max = 50) String> skills,
+        @Size(max = 255) String contacts) {
 }

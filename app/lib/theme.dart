@@ -10,6 +10,7 @@ abstract final class _TF {
   static const muted = Color(0xFFA6A6A6);
   static const line = Color(0xFF363636);
   static const lime = Color(0xFFC8F169);
+  static const danger = Color(0xFFFFB4AB);
 
   static ThemeData get theme {
     const scheme = ColorScheme.dark(
@@ -29,41 +30,43 @@ abstract final class _TF {
         borderSide: const BorderSide(color: Color(0xFF666666)));
     return base.copyWith(
       scaffoldBackgroundColor: background,
-      textTheme: base.textTheme.apply(
-        bodyColor: text,
-        displayColor: text,
-      ).copyWith(
-        displaySmall: const TextStyle(
-            fontSize: 36,
-            height: 1.15,
-            letterSpacing: -1.4,
-            color: text,
-            fontWeight: FontWeight.w500),
-        headlineMedium: const TextStyle(
-            fontSize: 28,
-            height: 1.2,
-            letterSpacing: -.8,
-            color: text,
-            fontWeight: FontWeight.w500),
-        headlineSmall: const TextStyle(
-            fontSize: 22,
-            height: 1.25,
-            letterSpacing: -.5,
-            color: text,
-            fontWeight: FontWeight.w500),
-        titleMedium: const TextStyle(
-            fontSize: 20,
-            height: 1.3,
-            letterSpacing: -.5,
-            color: text,
-            fontWeight: FontWeight.w500),
-        bodyMedium: const TextStyle(fontSize: 16, height: 1.6, color: text),
-        labelSmall: const TextStyle(
-            fontSize: 13,
-            height: 1.4,
-            color: muted,
-            fontWeight: FontWeight.w500),
-      ),
+      textTheme: base.textTheme
+          .apply(
+            bodyColor: text,
+            displayColor: text,
+          )
+          .copyWith(
+            displaySmall: const TextStyle(
+                fontSize: 36,
+                height: 1.15,
+                letterSpacing: -1.4,
+                color: text,
+                fontWeight: FontWeight.w500),
+            headlineMedium: const TextStyle(
+                fontSize: 28,
+                height: 1.2,
+                letterSpacing: -.8,
+                color: text,
+                fontWeight: FontWeight.w500),
+            headlineSmall: const TextStyle(
+                fontSize: 22,
+                height: 1.25,
+                letterSpacing: -.5,
+                color: text,
+                fontWeight: FontWeight.w500),
+            titleMedium: const TextStyle(
+                fontSize: 20,
+                height: 1.3,
+                letterSpacing: -.5,
+                color: text,
+                fontWeight: FontWeight.w500),
+            bodyMedium: const TextStyle(fontSize: 16, height: 1.6, color: text),
+            labelSmall: const TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: muted,
+                fontWeight: FontWeight.w500),
+          ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface,

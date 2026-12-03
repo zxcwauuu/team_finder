@@ -16,3 +16,6 @@ target/
 .env.*
 !.env.example
 !infrastructure/.env.production.example
+
+# Temporary generated assets
+generated_images/

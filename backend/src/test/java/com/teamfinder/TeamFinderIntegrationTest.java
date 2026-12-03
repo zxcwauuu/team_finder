@@ -3,6 +3,7 @@ package com.teamfinder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.teamfinder.application.ApplicationRepository;
+import com.teamfinder.config.AuthRateLimiter;
 import com.teamfinder.project.ProjectEntity;
 import com.teamfinder.project.ProjectRepository;
 import com.teamfinder.user.UserRepository;
@@ -29,10 +30,12 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -61,6 +64,9 @@ class TeamFinderIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private AuthRateLimiter authRateLimiter;
+
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
@@ -76,6 +82,7 @@ class TeamFinderIntegrationTest {
 
     @BeforeEach
     void clearDatabase() {
+        authRateLimiter.reset();
         applicationRepository.deleteAll();
         projectRepository.deleteAll();
         userRepository.deleteAll();
@@ -98,7 +105,16 @@ class TeamFinderIntegrationTest {
                         .content("""
                                 {"email":"ANNA@example.com","password":"password123","displayName":"Дубликат"}
                                 """))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Email уже зарегистрирован"));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"ANNA@example.com","password":"wrong-password"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Неверный email или пароль"));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -400,13 +416,18 @@ class TeamFinderIntegrationTest {
                 .andExpect(jsonPath("$[0].actorName").value("Third"));
 
         var members = "/api/projects/" + project + "/members";
-        mockMvc.perform(get(members).header("Authorization", bearer(first)))
+        mockMvc.perform(get(members).header("Authorization", bearer(outsider)))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(get(members).header("Authorization", bearer(first)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].contacts").value("@applicant"));
         mockMvc.perform(get(members).header("Authorization", bearer(owner)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].applicationId").value(firstApplication))
-                .andExpect(jsonPath("$[0].displayName").value("First"));
+                .andExpect(jsonPath("$[0].displayName").value("First"))
+                .andExpect(jsonPath("$[0].contacts").value("@applicant"));
         endMembership(firstApplication, outsider, "leave", "Reason").andExpect(status().isForbidden());
         endMembership(firstApplication, second, "remove", "Reason").andExpect(status().isForbidden());
         endMembership(firstApplication, owner, "remove", "  \t ").andExpect(status().isBadRequest());
@@ -417,11 +438,14 @@ class TeamFinderIntegrationTest {
         notifications(first).andExpect(jsonPath("$[0].type").value("MEMBER_REMOVED"))
                 .andExpect(jsonPath("$[0].projectTitle").value("Team"))
                 .andExpect(jsonPath("$[0].createdAt").isString())
-                .andExpect(jsonPath("$[0].reason").value("Changed roles"));
-        for (var recipient : new String[]{owner, second, third}) {
+                .andExpect(jsonPath("$[0].reason").value("Changed roles"))
+                .andExpect(jsonPath("$[0].forSelf").value(true));
+        notifications(owner).andExpect(jsonPath("$.length()").value(3));
+        for (var recipient : new String[]{second, third}) {
             notifications(recipient).andExpect(jsonPath("$[0].type").value("MEMBER_REMOVED"))
                     .andExpect(jsonPath("$[0].memberName").value("First"))
-                    .andExpect(jsonPath("$[0].reason").value("Changed roles"));
+                    .andExpect(jsonPath("$[0].reason").value("Changed roles"))
+                    .andExpect(jsonPath("$[0].forSelf").value(false));
         }
         endMembership(secondApplication, second, "leave", "Schedule changed").andExpect(status().isNoContent());
         for (var recipient : new String[]{owner, third}) {
@@ -447,14 +471,14 @@ class TeamFinderIntegrationTest {
     @Test
     void projectTextLimitsMatchDatabaseAndRepeatedSkillsAreSavedOnce() throws Exception {
         var owner = registerAndGetToken("owner@example.com", "Owner");
-        var boundary = "😀".repeat(255);
+        var boundary = "😀".repeat(2000);
         var request = objectMapper.createObjectNode()
-                .put("title", "Project").put("type", "Pet-project").put("description", boundary)
+                .put("title", "Project").put("type", "Pet-проект").put("description", boundary)
                 .put("location", "Online").put("maxMembers", 4);
         var skillBoundary = "😀".repeat(50);
         request.putArray("skills").add("Dart").add(" Dart ").add("Flutter").add("Dart").add(skillBoundary);
 
-        for (var field : java.util.Map.of("title", 80, "type", 40, "description", 255,
+        for (var field : java.util.Map.of("title", 80, "description", 2000,
                 "location", 100, "deadline", 255).entrySet()) {
             var invalid = request.deepCopy().put(field.getKey(), "😀".repeat(field.getValue() + 1));
             mockMvc.perform(post("/api/projects")
@@ -462,6 +486,11 @@ class TeamFinderIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON).content(invalid.toString()))
                     .andExpect(status().isBadRequest());
         }
+        var invalidType = request.deepCopy().put("type", "Неизвестный тип");
+        mockMvc.perform(post("/api/projects")
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(invalidType.toString()))
+                .andExpect(status().isBadRequest());
         var invalidSkill = request.deepCopy();
         invalidSkill.putArray("skills").add(skillBoundary + "a");
         mockMvc.perform(post("/api/projects")
@@ -479,6 +508,204 @@ class TeamFinderIntegrationTest {
                 .andExpect(jsonPath("$.skills[1]").value("Flutter"))
                 .andExpect(jsonPath("$.skills[2]").value(skillBoundary));
         assertEquals(3, jdbcTemplate.queryForObject("select count(*) from project_skills", Integer.class));
+    }
+
+    @Test
+    void editsClosesAndDeletesProjectAndHandlesWithdrawRejectAndUnreadNotifications() throws Exception {
+        var owner = registerAndGetToken("owner@example.com", "Owner");
+        var member = registerAndGetToken("member@example.com", "Member");
+        var applicant = registerAndGetToken("applicant@example.com", "Applicant");
+        var project = createProject(owner, "Initial", 3);
+
+        // Edit project: forbidden for non-owner, allowed for owner
+        var updateBody = """
+                {"title":"Updated","type":"Учебный проект","description":"Расширенное описание","skills":["Java","Flutter"],"location":"Казань","deadline":"20 июня","maxMembers":4}
+                """;
+        mockMvc.perform(put("/api/projects/" + project)
+                        .header("Authorization", bearer(member))
+                        .contentType(MediaType.APPLICATION_JSON).content(updateBody))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/projects/" + project)
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(updateBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Updated"))
+                .andExpect(jsonPath("$.type").value("Учебный проект"))
+                .andExpect(jsonPath("$.deadline").value("20 июня"));
+
+        // Member applies -> feed shows myApplicationStatus, can withdraw and re-apply
+        var firstApp = idFrom(submitApplication(project, member).andExpect(status().isCreated()).andReturn());
+        mockMvc.perform(get("/api/projects").header("Authorization", bearer(member)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].myApplicationId").value(firstApp))
+                .andExpect(jsonPath("$[0].myApplicationStatus").value("PENDING"));
+        mockMvc.perform(delete("/api/applications/" + firstApp).header("Authorization", bearer(applicant)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/applications/" + firstApp).header("Authorization", bearer(member)))
+                .andExpect(status().isNoContent());
+
+        // Re-apply and accept -> owner contacts exposed (fallback to email, then profile contacts)
+        var memberApp = idFrom(submitApplication(project, member).andExpect(status().isCreated()).andReturn());
+        mockMvc.perform(get("/api/users/me/applications").header("Authorization", bearer(member)))
+                .andExpect(jsonPath("$[0].ownerContacts").doesNotExist());
+        changeStatus(memberApp, owner, "ACCEPTED").andExpect(status().isOk());
+        mockMvc.perform(get("/api/users/me/applications").header("Authorization", bearer(member)))
+                .andExpect(jsonPath("$[0].ownerContacts").value("owner@example.com"));
+        mockMvc.perform(put("/api/users/me").header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"Owner\",\"about\":\"\",\"skills\":[],\"contacts\":\"@owner_tg\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/users/me/applications").header("Authorization", bearer(member)))
+                .andExpect(jsonPath("$[0].ownerContacts").value("@owner_tg"));
+
+        // Cannot withdraw ACCEPTED application
+        mockMvc.perform(delete("/api/applications/" + memberApp).header("Authorization", bearer(member)))
+                .andExpect(status().isConflict());
+
+        // Second applicant rejected -> gets APPLICATION_REJECTED notification + unread count/read flow
+        var rejectedApp = idFrom(submitApplication(project, applicant).andExpect(status().isCreated()).andReturn());
+        changeStatus(rejectedApp, owner, "REJECTED").andExpect(status().isOk());
+        notifications(applicant)
+                .andExpect(jsonPath("$[0].type").value("APPLICATION_REJECTED"))
+                .andExpect(jsonPath("$[0].read").value(false));
+        mockMvc.perform(get("/api/users/me/notifications/unread-count").header("Authorization", bearer(applicant)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(1));
+        mockMvc.perform(post("/api/users/me/notifications/read").header("Authorization", bearer(applicant)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/users/me/notifications/unread-count").header("Authorization", bearer(applicant)))
+                .andExpect(jsonPath("$.count").value(0));
+
+        // Close project -> blocks new applications; reopen works
+        mockMvc.perform(patch("/api/projects/" + project + "/status")
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CLOSED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("Закрыт"));
+        var stranger = registerAndGetToken("stranger@example.com", "Stranger");
+        submitApplication(project, stranger).andExpect(status().isConflict());
+        mockMvc.perform(patch("/api/projects/" + project + "/status")
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"OPEN\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("Открыт"));
+
+        // Delete project -> forbidden for member, succeeds for owner, notifies accepted member
+        mockMvc.perform(delete("/api/projects/" + project).header("Authorization", bearer(member)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/projects/" + project).header("Authorization", bearer(owner)))
+                .andExpect(status().isNoContent());
+        assertEquals(0, projectRepository.count());
+        assertEquals(0, applicationRepository.count());
+        notifications(member).andExpect(jsonPath("$[0].type").value("PROJECT_DELETED"));
+    }
+
+    @Test
+    void reflectsUpdatedDisplayNameAndKeepsNewestFirstOrderAfterUpdates() throws Exception {
+        var owner = registerAndGetToken("owner@example.com", "Старый Владелец");
+        var applicant = registerAndGetToken("applicant@example.com", "Старый Участник");
+        var firstProject = createProject(owner, "First Project", 4);
+        var secondProject = createProject(owner, "Second Project", 4);
+        var appId = idFrom(submitApplication(firstProject, applicant).andExpect(status().isCreated()).andReturn());
+
+        // Update display names after project and application creation
+        mockMvc.perform(put("/api/users/me")
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"Новый Владелец\",\"about\":\"\",\"skills\":[],\"contacts\":\"\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/users/me")
+                        .header("Authorization", bearer(applicant))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"Новый Участник\",\"about\":\"\",\"skills\":[],\"contacts\":\"\"}"))
+                .andExpect(status().isOk());
+
+        // Accept application on firstProject (which updates the row in PostgreSQL)
+        changeStatus(appId, owner, "ACCEPTED").andExpect(status().isOk());
+
+        // Order stays newest-first (Second Project before First Project) and author name is updated
+        mockMvc.perform(get("/api/projects"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(secondProject))
+                .andExpect(jsonPath("$[0].author").value("Новый Владелец"))
+                .andExpect(jsonPath("$[1].id").value(firstProject))
+                .andExpect(jsonPath("$[1].author").value("Новый Владелец"));
+
+        // Both incoming and outgoing application lists show the updated applicant displayName
+        mockMvc.perform(get("/api/applications").header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].applicant").value("Новый Участник"));
+        mockMvc.perform(get("/api/users/me/applications").header("Authorization", bearer(applicant)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].applicant").value("Новый Участник"))
+                .andExpect(jsonPath("$[0].ownerName").value("Новый Владелец"));
+    }
+
+    @Test
+    void enforcesCorsDefaultDenyBoundaryValidationAndRateLimit() throws Exception {
+        // Foreign origin is rejected without Access-Control-Allow-Origin
+        mockMvc.perform(get("/api/projects").header("Origin", "https://evil.example"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+
+        // Non-API unknown route is denied by default
+        mockMvc.perform(get("/internal-check"))
+                .andExpect(status().isUnauthorized());
+
+        // Email > 320 chars returns 400 (not 500)
+        var longEmail = "a".repeat(310) + "@example.com";
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + longEmail + "\",\"password\":\"password123\",\"displayName\":\"Long\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Concurrent duplicate registration returns one 201 and one 409 (no 500)
+        var start = new CyclicBarrier(2);
+        int firstReg;
+        int secondReg;
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var r1 = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return mockMvc.perform(post("/api/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"email\":\"race@example.com\",\"password\":\"password123\",\"displayName\":\"One\"}"))
+                        .andReturn().getResponse().getStatus();
+            });
+            var r2 = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return mockMvc.perform(post("/api/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"email\":\"RACE@example.com\",\"password\":\"password123\",\"displayName\":\"Two\"}"))
+                        .andReturn().getResponse().getStatus();
+            });
+            firstReg = r1.get(10, TimeUnit.SECONDS);
+            secondReg = r2.get(10, TimeUnit.SECONDS);
+        }
+        assertEquals(201, Math.min(firstReg, secondReg));
+        assertEquals(409, Math.max(firstReg, secondReg));
+
+        // Valid JWT of deleted user returns 401 instead of 500
+        var token = registerAndGetToken("ghost@example.com", "Ghost");
+        userRepository.deleteAll();
+        mockMvc.perform(post("/api/projects")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Project\",\"type\":\"Pet-проект\",\"description\":\"Desc\",\"skills\":[\"Dart\"],\"location\":\"Online\",\"maxMembers\":4}"))
+                .andExpect(status().isUnauthorized());
+
+        // Rate limit on /api/auth/login: 20 attempts -> 401, 21st -> 429
+        authRateLimiter.reset();
+        for (int i = 0; i < 20; i++) {
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"nobody@example.com\",\"password\":\"wrong-password\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"nobody@example.com\",\"password\":\"wrong-password\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.message").value("Слишком много попыток. Попробуй позже."));
     }
 
     @Test
@@ -542,7 +769,7 @@ class TeamFinderIntegrationTest {
         return idFrom(mockMvc.perform(post("/api/projects")
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"" + title + "\",\"type\":\"Pet-project\",\"description\":\"Description\",\"skills\":[\"Dart\"],\"location\":\"Online\",\"maxMembers\":" + maxMembers + "}"))
+                        .content("{\"title\":\"" + title + "\",\"type\":\"Pet-проект\",\"description\":\"Description\",\"skills\":[\"Dart\"],\"location\":\"Online\",\"maxMembers\":" + maxMembers + "}"))
                 .andExpect(status().isCreated()).andReturn());
     }
 

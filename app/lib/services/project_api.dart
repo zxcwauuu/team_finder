@@ -44,7 +44,7 @@ class ProjectApi {
         .toList();
   }
 
-  Future<bool> createApplication({
+  Future<Application?> createApplication({
     required int projectId,
     required String about,
     required String skills,
@@ -62,13 +62,23 @@ class ProjectApi {
       if (response.statusCode != 201) {
         await _throwForResponse(response, 'Не удалось отправить заявку');
       }
-      return true;
+      return Application.fromJson(
+          jsonDecode(response.body) as Map<String, dynamic>);
     } on TimeoutException {
       rethrow;
     } on ApiException {
       rethrow;
     } catch (_) {
-      return false;
+      return null;
+    }
+  }
+
+  Future<void> withdrawApplication(int applicationId) async {
+    final response = await _client
+        .delete(apiUri('applications/$applicationId'), headers: _headers)
+        .timeout(_submissionTimeout);
+    if (response.statusCode != 204) {
+      await _throwForResponse(response, 'Не удалось отозвать заявку');
     }
   }
 
@@ -87,6 +97,27 @@ class ProjectApi {
       'users/me/notifications',
       'Не удалось загрузить уведомления',
       TeamNotification.fromJson);
+
+  Future<int> getUnreadNotificationsCount() async {
+    final response = await _client
+        .get(apiUri('users/me/notifications/unread-count'), headers: _headers)
+        .timeout(const Duration(seconds: 5));
+    if (response.statusCode != 200) return 0;
+    final body = jsonDecode(response.body);
+    if (body is Map<String, dynamic> && body['count'] is num) {
+      return (body['count'] as num).toInt();
+    }
+    return 0;
+  }
+
+  Future<void> markNotificationsRead() async {
+    final response = await _client
+        .post(apiUri('users/me/notifications/read'), headers: _headers)
+        .timeout(const Duration(seconds: 5));
+    if (response.statusCode != 204 && response.statusCode != 200) {
+      await _throwForResponse(response, 'Не удалось обновить уведомления');
+    }
+  }
 
   Future<void> removeMember(int applicationId, String reason) => _endMembership(
       applicationId, 'remove', reason, 'Не удалось исключить участника');
@@ -139,9 +170,11 @@ class ProjectApi {
     required String description,
     required List<String> skills,
     required String location,
+    String? deadline,
     int maxMembers = 4,
   }) async {
     try {
+      final normalizedDeadline = deadline?.trim();
       final response = await _client
           .post(
             apiUri('projects'),
@@ -152,6 +185,8 @@ class ProjectApi {
               'description': description,
               'skills': skills,
               'location': location,
+              if (normalizedDeadline != null && normalizedDeadline.isNotEmpty)
+                'deadline': normalizedDeadline,
               'maxMembers': maxMembers,
             }),
           )
@@ -170,18 +205,82 @@ class ProjectApi {
     }
   }
 
+  Future<Project> updateProject({
+    required int id,
+    required String title,
+    required String type,
+    required String description,
+    required List<String> skills,
+    required String location,
+    String? deadline,
+    required int maxMembers,
+  }) async {
+    final normalizedDeadline = deadline?.trim();
+    final response = await _client
+        .put(
+          apiUri('projects/$id'),
+          headers: _headers,
+          body: jsonEncode({
+            'title': title,
+            'type': type,
+            'description': description,
+            'skills': skills,
+            'location': location,
+            'deadline': normalizedDeadline == null || normalizedDeadline.isEmpty
+                ? null
+                : normalizedDeadline,
+            'maxMembers': maxMembers,
+          }),
+        )
+        .timeout(_submissionTimeout);
+    if (response.statusCode != 200) {
+      await _throwForResponse(response, 'Не удалось сохранить проект');
+    }
+    return Project.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  Future<Project> updateProjectStatus({
+    required int id,
+    required String status,
+  }) async {
+    final response = await _client
+        .patch(
+          apiUri('projects/$id/status'),
+          headers: _headers,
+          body: jsonEncode({'status': status}),
+        )
+        .timeout(_submissionTimeout);
+    if (response.statusCode != 200) {
+      await _throwForResponse(response, 'Не удалось изменить статус проекта');
+    }
+    return Project.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  Future<void> deleteProject(int id) async {
+    final response = await _client
+        .delete(apiUri('projects/$id'), headers: _headers)
+        .timeout(_submissionTimeout);
+    if (response.statusCode != 204) {
+      await _throwForResponse(response, 'Не удалось удалить проект');
+    }
+  }
+
   Future<bool> updateApplicationStatus(
       {required int id, required String status}) async {
     try {
-      final response = await _client.patch(
-        apiUri('applications/$id/status'),
-        headers: _headers,
-        body: jsonEncode({'status': status}),
-      );
+      final response = await _client
+          .patch(
+            apiUri('applications/$id/status'),
+            headers: _headers,
+            body: jsonEncode({'status': status}),
+          )
+          .timeout(_submissionTimeout);
       if (response.statusCode != 200) {
         await _throwForResponse(response, 'Не удалось изменить статус заявки');
       }
       return true;
+    } on TimeoutException {
+      rethrow;
     } on ApiException {
       rethrow;
     } catch (_) {

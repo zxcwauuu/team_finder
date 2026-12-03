@@ -6,6 +6,8 @@ class TeamNotification {
     required this.createdAt,
     this.memberName,
     this.reason,
+    this.read = true,
+    this.forSelf = false,
   });
 
   factory TeamNotification.fromJson(Map<String, dynamic> json) =>
@@ -16,6 +18,8 @@ class TeamNotification {
         memberName: json['memberName'] as String?,
         reason: json['reason'] as String?,
         createdAt: DateTime.parse(json['createdAt'] as String),
+        read: json['read'] as bool? ?? true,
+        forSelf: json['forSelf'] as bool? ?? false,
       );
 
   final String type;
@@ -24,12 +28,18 @@ class TeamNotification {
   final String? memberName;
   final String? reason;
   final DateTime createdAt;
+  final bool read;
+  final bool forSelf;
 
   String get description => switch (type) {
         'APPLICATION_RECEIVED' => 'Новая заявка от пользователя $actorName',
         'APPLICATION_ACCEPTED' => 'Твою заявку приняли',
-        'MEMBER_REMOVED' => 'Участника $memberName исключили из команды',
+        'APPLICATION_REJECTED' => 'Твою заявку отклонили',
+        'MEMBER_REMOVED' => forSelf
+            ? 'Тебя исключили из команды'
+            : 'Участника $memberName исключили из команды',
         'MEMBER_LEFT' => 'Участник $memberName покинул команду',
+        'PROJECT_DELETED' => 'Проект удалён владельцем $actorName',
         _ => 'Обновление проекта',
       };
 }

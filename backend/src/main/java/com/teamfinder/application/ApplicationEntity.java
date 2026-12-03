@@ -1,5 +1,6 @@
 package com.teamfinder.application;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -8,6 +9,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+
+import java.time.Instant;
 
 @Entity
 @Table(name = "applications")
@@ -21,6 +24,9 @@ public class ApplicationEntity {
     private String skills;
     private String status;
     private String contacts;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt = Instant.now();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "applicant_user_id")
@@ -51,6 +57,7 @@ public class ApplicationEntity {
     public String getStatus() { return status; }
     public com.teamfinder.user.UserEntity getApplicantUser() { return applicantUser; }
     public String getContacts() { return contacts; }
+    public Instant getCreatedAt() { return createdAt; }
     public void setContacts(String contacts) { this.contacts = contacts; }
     public void setStatus(String status) { this.status = status; }
 }

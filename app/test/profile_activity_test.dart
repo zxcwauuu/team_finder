@@ -48,7 +48,7 @@ void main() {
           of: find.byType(NavigationBar), matching: find.text('Профиль'));
       await tester.tap(profileTab);
       await tester.pumpAndSettle();
-      expect(profileLoads, 2); // Initial load and opening the profile.
+      expect(profileLoads, 1); // Lazy load when opening the profile tab.
       final profileScrollElement = find
           .ancestor(
               of: find.text('Мой профиль'), matching: find.byType(Scrollable))
@@ -101,7 +101,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Принята'), 400,
           scrollable: profileScroll);
-      expect(profileLoads, 4);
+      expect(find.text('Контакты владельца: @ilya_owner'), findsOneWidget);
+      expect(find.text('Команда'), findsOneWidget);
+      expect(profileLoads, 3);
       await tester.scrollUntilVisible(
           find.text('Покинуть команду').hitTestable(), 160,
           scrollable: profileScroll);
@@ -178,10 +180,14 @@ void main() {
                       'about': 'Разработчик',
                       'skills': 'Dart',
                       'contacts': '@anna',
+                      'ownerName': 'Илья',
+                      'ownerContacts':
+                          status == 'ACCEPTED' ? '@ilya_owner' : null,
                       'status': status
                     },
                   ],
                 '/api/applications' => <Object>[],
+                '/api/users/me/notifications/unread-count' => {'count': 0},
                 _ => throw StateError('Unexpected path ${request.url.path}'),
               };
               if (request.url.path == '/api/users/me/applications') {

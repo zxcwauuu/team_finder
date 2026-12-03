@@ -2,10 +2,10 @@ package com.teamfinder.project;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import org.springframework.security.core.Authentication;
 
 @RestController
 @RequestMapping("/api")
@@ -17,8 +17,8 @@ public class ProjectController {
     }
 
     @GetMapping("/projects")
-    public List<ProjectResponse> getProjects() {
-        return projectStore.findAll();
+    public List<ProjectResponse> getProjects(Authentication authentication) {
+        return projectStore.findAll(optionalUserId(authentication));
     }
 
     @GetMapping("/users/me/projects")
@@ -33,7 +33,36 @@ public class ProjectController {
         return projectStore.create(request, currentUserId(authentication));
     }
 
+    @PutMapping("/projects/{projectId}")
+    public ProjectResponse updateProject(@PathVariable Long projectId,
+                                         @Valid @RequestBody ProjectRequest request,
+                                         Authentication authentication) {
+        return projectStore.update(projectId, request, currentUserId(authentication));
+    }
+
+    @PatchMapping("/projects/{projectId}/status")
+    public ProjectResponse updateProjectStatus(@PathVariable Long projectId,
+                                               @Valid @RequestBody ProjectStatusRequest request,
+                                               Authentication authentication) {
+        return projectStore.updateStatus(projectId, request.status(), currentUserId(authentication));
+    }
+
+    @DeleteMapping("/projects/{projectId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteProject(@PathVariable Long projectId, Authentication authentication) {
+        projectStore.delete(projectId, currentUserId(authentication));
+    }
+
     private Long currentUserId(Authentication authentication) {
         return Long.valueOf(authentication.getName());
+    }
+
+    private Long optionalUserId(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) return null;
+        try {
+            return Long.valueOf(authentication.getName());
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 }

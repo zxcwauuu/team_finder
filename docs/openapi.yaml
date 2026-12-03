@@ -1,0 +1,827 @@
+openapi: 3.0.3
+info:
+  title: TeamFinder API
+  version: 0.1.0
+  description: REST API для поиска участников в команды, хакатоны и совместные проекты.
+servers:
+  - url: http://localhost:8080
+    description: Локальный сервер разработки
+security:
+  - bearerAuth: []
+paths:
+  /api/auth/register:
+    post:
+      summary: Регистрация пользователя
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email уже зарегистрирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Превышен лимит запросов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/login:
+    post:
+      summary: Вход в аккаунт
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Успешный вход
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Неверный email или пароль
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Превышен лимит запросов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/users/me:
+    get:
+      summary: Получить профиль текущего пользователя
+      responses:
+        '200':
+          description: Профиль пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: Требуется авторизация
+        '404':
+          description: Пользователь не найден
+    put:
+      summary: Обновить профиль текущего пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
+      responses:
+        '200':
+          description: Профиль обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+
+  /api/projects:
+    get:
+      summary: Список проектов (публичный; при наличии JWT включает статус заявки пользователя)
+      security: []
+      responses:
+        '200':
+          description: Список проектов, отсортированный от новых к старым
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProjectResponse'
+    post:
+      summary: Создать проект
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectRequest'
+      responses:
+        '201':
+          description: Проект создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+
+  /api/users/me/projects:
+    get:
+      summary: Проекты текущего пользователя
+      responses:
+        '200':
+          description: Список собственных проектов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProjectResponse'
+        '401':
+          description: Требуется авторизация
+
+  /api/projects/{projectId}:
+    put:
+      summary: Редактировать проект (только владелец)
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectRequest'
+      responses:
+        '200':
+          description: Проект обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Нет прав на редактирование
+        '404':
+          description: Проект не найден
+        '409':
+          description: Нельзя уменьшить размер команды ниже текущего числа участников
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Удалить проект (только владелец; уведомляет принятых участников)
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Проект удалён
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Нет прав на удаление
+        '404':
+          description: Проект не найден
+
+  /api/projects/{projectId}/status:
+    patch:
+      summary: Открыть или закрыть набор в проект (только владелец)
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectStatusRequest'
+      responses:
+        '200':
+          description: Статус проекта обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Нет прав на изменение
+        '404':
+          description: Проект не найден
+
+  /api/applications:
+    get:
+      summary: Входящие заявки на проекты текущего владельца
+      responses:
+        '200':
+          description: Список входящих заявок
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApplicationResponse'
+        '401':
+          description: Требуется авторизация
+
+  /api/users/me/applications:
+    get:
+      summary: Исходящие заявки текущего пользователя
+      responses:
+        '200':
+          description: Личный список заявок (ownerContacts заполняется только при ACCEPTED)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApplicationResponse'
+        '401':
+          description: Требуется авторизация
+
+  /api/projects/{projectId}/applications:
+    post:
+      summary: Подать заявку на проект
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationRequest'
+      responses:
+        '201':
+          description: Заявка отправлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResponse'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Заявка на свой проект или проект без владельца запрещена
+        '404':
+          description: Проект не найден
+        '409':
+          description: Повторная заявка, проект закрыт или команда набрана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/applications/{applicationId}:
+    delete:
+      summary: Отозвать свою заявку на рассмотрении (PENDING)
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Заявка отозвана
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Чужая заявка
+        '404':
+          description: Заявка не найдена
+        '409':
+          description: Заявка уже не в статусе PENDING
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/applications/{applicationId}/status:
+    patch:
+      summary: Принять или отклонить заявку (только владелец проекта)
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationStatusRequest'
+      responses:
+        '200':
+          description: Статус обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResponse'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Не владелец проекта
+        '404':
+          description: Заявка не найдена
+        '409':
+          description: Нет мест или участие уже подтверждено/завершено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/projects/{projectId}/members:
+    get:
+      summary: Список принятых участников проекта (доступен владельцу и принятым участникам)
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Список участников с контактами
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TeamMemberResponse'
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Доступ разрешён только владельцу и принятым участникам
+        '404':
+          description: Проект не найден
+
+  /api/applications/{applicationId}/remove:
+    post:
+      summary: Исключить принятого участника с указанием причины (только владелец)
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipEndRequest'
+      responses:
+        '204':
+          description: Участник исключён
+        '400':
+          description: Ошибка валидации причины
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Не владелец проекта
+        '404':
+          description: Заявка не найдена
+        '409':
+          description: Заявка не относится к действующему участнику
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/applications/{applicationId}/leave:
+    post:
+      summary: Покинуть команду с указанием причины (только принятый участник)
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipEndRequest'
+      responses:
+        '204':
+          description: Участник покинул команду
+        '400':
+          description: Ошибка валидации причины
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Чужая заявка
+        '404':
+          description: Заявка не найдена
+        '409':
+          description: Заявка не относится к действующему участнику
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/users/me/notifications:
+    get:
+      summary: Уведомления текущего пользователя
+      responses:
+        '200':
+          description: Список уведомлений
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NotificationResponse'
+        '401':
+          description: Требуется авторизация
+
+  /api/users/me/notifications/unread-count:
+    get:
+      summary: Количество непрочитанных уведомлений
+      responses:
+        '200':
+          description: Счётчик непрочитанных
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+                    format: int64
+                required: [count]
+        '401':
+          description: Требуется авторизация
+
+  /api/users/me/notifications/read:
+    post:
+      summary: Отметить все уведомления пользователя прочитанными
+      responses:
+        '204':
+          description: Уведомления отмечены прочитанными
+        '401':
+          description: Требуется авторизация
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required: [message]
+
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+        displayName:
+          type: string
+          maxLength: 255
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        password:
+          type: string
+          maxLength: 128
+
+    UserResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        displayName:
+          type: string
+        about:
+          type: string
+        skills:
+          type: array
+          items:
+            type: string
+        contacts:
+          type: string
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: '#/components/schemas/UserResponse'
+
+    ProfileUpdateRequest:
+      type: object
+      required: [displayName, about, skills]
+      properties:
+        displayName:
+          type: string
+          maxLength: 255
+        about:
+          type: string
+          maxLength: 2000
+        skills:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 50
+        contacts:
+          type: string
+          maxLength: 255
+          nullable: true
+
+    ProjectRequest:
+      type: object
+      required: [title, type, description, location, maxMembers]
+      properties:
+        title:
+          type: string
+          maxLength: 80
+        type:
+          type: string
+          enum: [Хакатон, Pet-проект, Учебный проект, Коммерческий проект]
+        description:
+          type: string
+          maxLength: 2000
+        skills:
+          type: array
+          items:
+            type: string
+            maxLength: 50
+        location:
+          type: string
+          maxLength: 100
+        deadline:
+          type: string
+          maxLength: 255
+          nullable: true
+        maxMembers:
+          type: integer
+          minimum: 2
+
+    ProjectStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [OPEN, CLOSED]
+
+    ProjectResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        type:
+          type: string
+        author:
+          type: string
+        currentMembers:
+          type: integer
+        maxMembers:
+          type: integer
+        description:
+          type: string
+        skills:
+          type: array
+          items:
+            type: string
+        location:
+          type: string
+        deadline:
+          type: string
+          nullable: true
+        status:
+          type: string
+        ownerId:
+          type: integer
+          format: int64
+          nullable: true
+        myApplicationId:
+          type: integer
+          format: int64
+          nullable: true
+        myApplicationStatus:
+          type: string
+          nullable: true
+
+    ApplicationRequest:
+      type: object
+      required: [about, skills, contacts]
+      properties:
+        about:
+          type: string
+          maxLength: 255
+        skills:
+          type: string
+          maxLength: 150
+        contacts:
+          type: string
+          maxLength: 255
+
+    ApplicationStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACCEPTED, REJECTED]
+
+    MembershipEndRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+
+    ApplicationResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        projectId:
+          type: integer
+          format: int64
+        applicant:
+          type: string
+        about:
+          type: string
+        skills:
+          type: string
+        status:
+          type: string
+        message:
+          type: string
+        contacts:
+          type: string
+          nullable: true
+        projectTitle:
+          type: string
+        ownerName:
+          type: string
+          nullable: true
+        ownerContacts:
+          type: string
+          nullable: true
+
+    TeamMemberResponse:
+      type: object
+      properties:
+        applicationId:
+          type: integer
+          format: int64
+        displayName:
+          type: string
+        contacts:
+          type: string
+          nullable: true
+
+    NotificationResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum:
+            - APPLICATION_RECEIVED
+            - APPLICATION_ACCEPTED
+            - APPLICATION_REJECTED
+            - MEMBER_REMOVED
+            - MEMBER_LEFT
+            - PROJECT_DELETED
+        projectTitle:
+          type: string
+        actorName:
+          type: string
+        memberName:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+        forSelf:
+          type: boolean

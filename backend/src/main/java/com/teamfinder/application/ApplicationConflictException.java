@@ -1,7 +1,7 @@
 package com.teamfinder.application;
 
-class ApplicationConflictException extends RuntimeException {
-    ApplicationConflictException(String message) {
+public class ApplicationConflictException extends RuntimeException {
+    public ApplicationConflictException(String message) {
         super(message);
     }
 }

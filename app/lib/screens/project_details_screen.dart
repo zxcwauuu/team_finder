@@ -1,14 +1,161 @@
 part of '../main.dart';
 
-class ProjectDetailsScreen extends StatelessWidget {
-  const ProjectDetailsScreen({required this.project, super.key});
+class ProjectDetailsScreen extends StatefulWidget {
+  const ProjectDetailsScreen({
+    required this.project,
+    this.onProjectChanged,
+    super.key,
+  });
 
   final Project project;
+  final VoidCallback? onProjectChanged;
+
+  @override
+  State<ProjectDetailsScreen> createState() => _ProjectDetailsScreenState();
+}
+
+class _ProjectDetailsScreenState extends State<ProjectDetailsScreen> {
+  final _api = ProjectApi();
+  late Project _project;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _project = widget.project;
+  }
+
+  @override
+  void dispose() {
+    _api.dispose();
+    super.dispose();
+  }
+
+  Future<void> _editProject() async {
+    final updated = await _showMembershipDialog<Project>(
+      context: context,
+      barrierDismissible: false,
+      child: _EditProjectDialog(project: _project),
+    );
+    if (!mounted || updated == null) return;
+    setState(() => _project = updated);
+    widget.onProjectChanged?.call();
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Проект обновлён')));
+  }
+
+  Future<void> _toggleStatus() async {
+    setState(() => _busy = true);
+    try {
+      final nextStatus = _project.isClosed ? 'OPEN' : 'CLOSED';
+      final updated =
+          await _api.updateProjectStatus(id: _project.id, status: nextStatus);
+      if (!mounted) return;
+      setState(() {
+        _project = updated;
+        _busy = false;
+      });
+      widget.onProjectChanged?.call();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(updated.isClosed
+              ? 'Набор в проект закрыт'
+              : 'Набор в проект открыт')));
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(error is ApiException
+              ? error.message
+              : 'Не удалось изменить статус проекта')));
+    }
+  }
+
+  Future<void> _deleteProject() async {
+    final confirmed = await _confirmActionDialog(
+      context,
+      title: 'Удалить проект?',
+      body:
+          'Проект «${_project.title}» и все заявки к нему будут удалены. Участники команды получат уведомление.',
+      confirmLabel: 'Удалить',
+      destructive: true,
+    );
+    if (!mounted || !confirmed) return;
+    setState(() => _busy = true);
+    try {
+      await _api.deleteProject(_project.id);
+      if (!mounted) return;
+      widget.onProjectChanged?.call();
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Проект удалён')));
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(error is ApiException
+              ? error.message
+              : 'Не удалось удалить проект')));
+    }
+  }
+
+  Future<void> _withdrawApplication() async {
+    final applicationId = _project.myApplicationId;
+    if (applicationId == null) return;
+    final confirmed = await _confirmActionDialog(
+      context,
+      title: 'Отозвать заявку?',
+      body: 'Заявка на проект «${_project.title}» будет удалена.',
+      confirmLabel: 'Отозвать',
+      destructive: true,
+    );
+    if (!mounted || !confirmed) return;
+    setState(() => _busy = true);
+    try {
+      await _api.withdrawApplication(applicationId);
+      if (!mounted) return;
+      setState(() {
+        _project = _project.copyWith(
+          myApplicationId: null,
+          myApplicationStatus: null,
+        );
+        _busy = false;
+      });
+      widget.onProjectChanged?.call();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Заявка отозвана')));
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(error is ApiException
+              ? error.message
+              : 'Не удалось отозвать заявку')));
+    }
+  }
+
+  void _openMembers({required bool isOwner}) {
+    _showMembershipDialog<void>(
+      context: context,
+      child: _TeamMembersDialog(
+        projectId: _project.id,
+        projectTitle: _project.title,
+        ownerName: isOwner
+            ? (AuthService.instance.session?.user.displayName ??
+                _project.author)
+            : _project.author,
+        isOwner: isOwner,
+        onMembershipChanged: () {
+          widget.onProjectChanged?.call();
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isOwner = project.ownerId != null &&
-        project.ownerId == AuthService.instance.session?.user.id;
+    final isOwner = _project.ownerId != null &&
+        _project.ownerId == AuthService.instance.session?.user.id;
+    final statusLabel = _project.displayStatus;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -31,13 +178,24 @@ class ProjectDetailsScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(project.type,
-                            style: const TextStyle(
-                                color: Color(0xFFC8F169),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500)),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(_project.type,
+                                  style: const TextStyle(
+                                      color: Color(0xFFC8F169),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500)),
+                            ),
+                            _StatusBadge(
+                              label: statusLabel,
+                              active: statusLabel == 'Открыт',
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 7),
-                        Text(project.title,
+                        Text(_project.title,
                             style: const TextStyle(
                                 color: _TF.text,
                                 fontSize: 36,
@@ -47,12 +205,14 @@ class ProjectDetailsScreen extends StatelessWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('⌖ ${project.location.split(' · ').first}',
-                                style: const TextStyle(
-                                    color: Color(0xFFBBBBBB), fontSize: 12)),
+                            Expanded(
+                              child: Text('⌖ ${_project.location}',
+                                  style: const TextStyle(
+                                      color: Color(0xFFBBBBBB), fontSize: 12)),
+                            ),
                             Text(
-                                project.location.contains('до')
-                                    ? project.location.split(' · ').last
+                                _project.deadline != null
+                                    ? 'до ${_project.deadline}'
                                     : 'Без дедлайна',
                                 style: const TextStyle(
                                     color: Color(0xFFBBBBBB), fontSize: 12)),
@@ -62,14 +222,14 @@ class ProjectDetailsScreen extends StatelessWidget {
                     ),
                   ),
                   const _DetailSectionTitle(title: 'О проекте'),
-                  Text(project.description,
+                  Text(_project.description,
                       style: const TextStyle(color: _TF.muted, height: 1.45)),
                   const Divider(height: 36),
                   const _DetailSectionTitle(title: 'Нам нужны'),
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
-                    children: project.skills
+                    children: _project.skills
                         .map((skill) => Chip(
                             label: Text(skill),
                             labelStyle: const TextStyle(
@@ -79,7 +239,7 @@ class ProjectDetailsScreen extends StatelessWidget {
                         .toList(),
                   ),
                   const SizedBox(height: 18),
-                  _DetailRow(label: 'Команда', value: project.members),
+                  _DetailRow(label: 'Команда', value: _project.members),
                   const Divider(height: 36),
                   const _DetailSectionTitle(title: 'Команда'),
                   Row(
@@ -87,7 +247,7 @@ class ProjectDetailsScreen extends StatelessWidget {
                       CircleAvatar(
                           backgroundColor: _TF.elevated,
                           foregroundColor: _TF.text,
-                          child: Text(project.author
+                          child: Text(_project.author
                               .trim()
                               .split(RegExp(r'\s+'))
                               .where((part) => part.isNotEmpty)
@@ -96,32 +256,122 @@ class ProjectDetailsScreen extends StatelessWidget {
                               .join())),
                       const SizedBox(width: 10),
                       Expanded(
-                          child: Text('Автор проекта: ${project.author}',
+                          child: Text('Автор проекта: ${_project.author}',
                               style: const TextStyle(
                                   fontWeight: FontWeight.w500))),
                     ],
                   ),
                   const SizedBox(height: 28),
-                  if (project.ownerId == null)
+                  if (_project.ownerId == null)
                     const Text('У проекта нет владельца. Заявки недоступны',
                         style: TextStyle(color: _TF.muted))
-                  else if (project.isFull)
-                    const Text('Команда набрана',
-                        style: TextStyle(color: _TF.muted))
                   else if (isOwner)
-                    const Text('Это твой проект',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Это твой проект',
+                            style: TextStyle(color: _TF.muted)),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _editProject,
+                              icon: const Icon(Icons.edit_outlined),
+                              label: const Text('Редактировать'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _toggleStatus,
+                              icon: Icon(_project.isClosed
+                                  ? Icons.lock_open_outlined
+                                  : Icons.lock_outline),
+                              label: Text(_project.isClosed
+                                  ? 'Открыть набор'
+                                  : 'Закрыть набор'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _openMembers(isOwner: true),
+                              icon: const Icon(Icons.group_outlined),
+                              label: const Text('Участники'),
+                            ),
+                            TextButton.icon(
+                              onPressed: _busy ? null : _deleteProject,
+                              style: TextButton.styleFrom(
+                                  foregroundColor: _TF.danger),
+                              icon: const Icon(Icons.delete_outline),
+                              label: const Text('Удалить'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    )
+                  else if (_project.myApplicationStatus == 'PENDING')
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Заявка на рассмотрении',
+                            style: TextStyle(color: _TF.lime)),
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          onPressed: _busy ? null : _withdrawApplication,
+                          child: const Text('Отозвать заявку'),
+                        ),
+                      ],
+                    )
+                  else if (_project.myApplicationStatus == 'ACCEPTED')
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Ты в команде',
+                            style: TextStyle(color: _TF.lime)),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () => _openMembers(isOwner: false),
+                          icon: const Icon(Icons.group_outlined),
+                          label: const Text('Команда'),
+                        ),
+                      ],
+                    )
+                  else if (_project.myApplicationStatus != null)
+                    Text(
+                      switch (_project.myApplicationStatus) {
+                        'REJECTED' => 'Заявка отклонена',
+                        'LEFT' => 'Ты покинул команду',
+                        'REMOVED' => 'Тебя исключили из команды',
+                        _ => 'Заявка уже отправлена',
+                      },
+                      style: const TextStyle(color: _TF.muted),
+                    )
+                  else if (_project.isClosed)
+                    const Text('Набор в проект закрыт',
+                        style: TextStyle(color: _TF.muted))
+                  else if (_project.isFull)
+                    const Text('Команда набрана',
                         style: TextStyle(color: _TF.muted))
                   else
                     FilledButton(
-                      onPressed: () => showModalBottomSheet<void>(
-                          context: context,
-                          showDragHandle: true,
-                          isScrollControlled: true,
-                          constraints: BoxConstraints(
-                              maxHeight:
-                                  MediaQuery.sizeOf(context).height * 0.9),
-                          builder: (_) =>
-                              _ApplicationSheet(projectId: project.id)),
+                      onPressed: () async {
+                        final created = await showModalBottomSheet<Application>(
+                            context: context,
+                            showDragHandle: true,
+                            isScrollControlled: true,
+                            constraints: BoxConstraints(
+                                maxHeight:
+                                    MediaQuery.sizeOf(context).height * 0.9),
+                            builder: (_) =>
+                                _ApplicationSheet(projectId: _project.id));
+                        if (!mounted || created == null) return;
+                        setState(() {
+                          _project = _project.copyWith(
+                            myApplicationId: created.id,
+                            myApplicationStatus: created.status,
+                          );
+                        });
+                        widget.onProjectChanged?.call();
+                      },
                       style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(50)),
                       child: const Text('Подать заявку'),
@@ -177,6 +427,7 @@ class _ApplicationSheet extends StatefulWidget {
 
 class _ApplicationSheetState extends State<_ApplicationSheet> {
   final formKey = GlobalKey<FormState>();
+  final _api = ProjectApi();
   late final TextEditingController aboutController;
   late final TextEditingController skillsController;
   late final TextEditingController contactsController;
@@ -185,9 +436,14 @@ class _ApplicationSheetState extends State<_ApplicationSheet> {
   @override
   void initState() {
     super.initState();
-    aboutController = TextEditingController();
-    skillsController = TextEditingController();
-    contactsController = TextEditingController();
+    final user = AuthService.instance.session?.user;
+    aboutController = TextEditingController(
+        text: _clipRunes(user?.about ?? '', _storedTextLimit));
+    skillsController = TextEditingController(
+        text:
+            _clipRunes(user?.skills.join(', ') ?? '', _applicationSkillsLimit));
+    contactsController = TextEditingController(
+        text: _clipRunes(user?.contacts ?? '', _storedTextLimit));
   }
 
   @override
@@ -195,6 +451,7 @@ class _ApplicationSheetState extends State<_ApplicationSheet> {
     aboutController.dispose();
     skillsController.dispose();
     contactsController.dispose();
+    _api.dispose();
     super.dispose();
   }
 
@@ -254,10 +511,10 @@ class _ApplicationSheetState extends State<_ApplicationSheet> {
                   : () async {
                       if (!formKey.currentState!.validate()) return;
                       setState(() => submitting = true);
-                      var created = false;
+                      Application? created;
                       String? errorMessage;
                       try {
-                        created = await ProjectApi().createApplication(
+                        created = await _api.createApplication(
                           projectId: widget.projectId,
                           about: aboutController.text,
                           skills: skillsController.text.trim(),
@@ -271,13 +528,13 @@ class _ApplicationSheetState extends State<_ApplicationSheet> {
                       }
                       if (!context.mounted) return;
                       setState(() => submitting = false);
-                      if (!created) {
+                      if (created == null) {
                         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                             content: Text(errorMessage ??
                                 'Не удалось отправить заявку')));
                         return;
                       }
-                      Navigator.of(context).pop();
+                      Navigator.of(context).pop(created);
                       ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('Заявка отправлена')));
                     },

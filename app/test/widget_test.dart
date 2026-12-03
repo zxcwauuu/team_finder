@@ -73,6 +73,9 @@ void main() {
 
     expect(find.text('Найди свою\nкоманду'), findsOneWidget);
     expect(find.text('EcoTrack — умный город'), findsOneWidget);
+    expect(find.byIcon(Icons.tune), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Учебные'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Коммерческие'), findsOneWidget);
 
     final searchField = find.byWidgetPredicate(
       (widget) =>
@@ -83,5 +86,8 @@ void main() {
     await tester.pump();
     expect(find.text('StudyBuddy'), findsWidgets);
     expect(find.text('EcoTrack — умный город'), findsNothing);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump();
+    expect(find.text('EcoTrack — умный город'), findsOneWidget);
   });
 }

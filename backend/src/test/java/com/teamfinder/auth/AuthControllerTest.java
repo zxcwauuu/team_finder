@@ -35,7 +35,7 @@ class AuthControllerTest {
     @Test
     void registersUser() throws Exception {
         when(authService.register(any(RegisterRequest.class))).thenReturn(
-                new AuthResponse("jwt-token", new UserResponse(1L, "anna@example.com", "Анна", "", List.of())));
+                new AuthResponse("jwt-token", new UserResponse(1L, "anna@example.com", "Анна", "", List.of(), "")));
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -52,7 +52,8 @@ class AuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"anna@example.com\",\"password\":\"%s\",\"displayName\":\"Анна\"}"
                                 .formatted(password)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").isNotEmpty());
 
         assertThat(output.getAll()).doesNotContain(password);
     }
@@ -60,7 +61,7 @@ class AuthControllerTest {
     @Test
     void logsUserIn() throws Exception {
         when(authService.login(any(LoginRequest.class))).thenReturn(
-                new AuthResponse("jwt-token", new UserResponse(1L, "anna@example.com", "Анна", "", List.of())));
+                new AuthResponse("jwt-token", new UserResponse(1L, "anna@example.com", "Анна", "", List.of(), "")));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

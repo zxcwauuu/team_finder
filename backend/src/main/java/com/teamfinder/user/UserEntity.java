@@ -29,6 +29,9 @@ public class UserEntity {
     @Column(nullable = false, columnDefinition = "text")
     private String skills;
 
+    @Column(nullable = false, length = 255)
+    private String contacts = "";
+
     protected UserEntity() {
     }
 
@@ -38,6 +41,7 @@ public class UserEntity {
         this.displayName = displayName;
         this.about = "";
         this.skills = "";
+        this.contacts = "";
     }
 
     public Long getId() { return id; }
@@ -46,10 +50,16 @@ public class UserEntity {
     public String getDisplayName() { return displayName; }
     public String getAbout() { return about; }
     public String getSkills() { return skills; }
+    public String getContacts() { return contacts; }
 
-    public void updateProfile(String displayName, String about, String skills) {
+    public String getEffectiveContacts() {
+        return contacts == null || contacts.isBlank() ? email : contacts;
+    }
+
+    public void updateProfile(String displayName, String about, String skills, String contacts) {
         this.displayName = displayName;
         this.about = about;
         this.skills = skills;
+        this.contacts = contacts;
     }
 }

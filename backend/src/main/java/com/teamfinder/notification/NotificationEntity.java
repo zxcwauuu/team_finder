@@ -24,12 +24,14 @@ class NotificationEntity {
     private String memberName;
     private String reason;
     private Instant createdAt;
+    private boolean isRead;
+    private Long subjectUserId;
 
     protected NotificationEntity() {
     }
 
     NotificationEntity(Long recipientId, NotificationType type, String projectTitle, String actorName,
-                       String memberName, String reason, Instant createdAt) {
+                       String memberName, String reason, Instant createdAt, Long subjectUserId) {
         this.recipientId = recipientId;
         this.type = type;
         this.projectTitle = projectTitle;
@@ -37,9 +39,12 @@ class NotificationEntity {
         this.memberName = memberName;
         this.reason = reason;
         this.createdAt = createdAt;
+        this.isRead = false;
+        this.subjectUserId = subjectUserId;
     }
 
     NotificationResponse toResponse() {
-        return new NotificationResponse(id, type, projectTitle, actorName, memberName, reason, createdAt);
+        var forSelf = subjectUserId != null && subjectUserId.equals(recipientId);
+        return new NotificationResponse(id, type, projectTitle, actorName, memberName, reason, createdAt, isRead, forSelf);
     }
 }

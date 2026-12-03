@@ -163,8 +163,7 @@ void main() {
       await tester.enterText(input('Название проекта'), 'Новый проект');
       await tester.pumpAndSettle();
       expect(find.text('12/80'), findsOneWidget);
-      await tester.enterText(input('Тип проекта'), 'Pet-проект');
-      await tester.enterText(input('Расскажи об идее'), '😀' * 256);
+      await tester.enterText(input('Расскажи об идее'), '😀' * 2001);
       await tester.enterText(input('Какие навыки нужны?'), 'a' * 51);
       await tester.ensureVisible(find.text('Опубликовать проект'));
       await tester.pumpAndSettle();
@@ -176,11 +175,12 @@ void main() {
               .widget<TextField>(input('Расскажи об идее'))
               .decoration
               ?.errorText,
-          'До 255 символов');
+          'До 2000 символов');
       expect(find.text('До 50 символов на навык'), findsOneWidget);
-      await tester.enterText(input('Расскажи об идее'), '😀' * 255);
+      await tester.enterText(input('Расскажи об идее'), '😀' * 2000);
       await tester.enterText(
           input('Какие навыки нужны?'), 'Dart, Dart, Flutter');
+      await tester.enterText(input('Дедлайн (необязательно)'), '25 мая');
       final size = input('Количество участников');
       await tester.ensureVisible(size);
       expect(tester.widget<TextField>(size).controller!.text, '4');
@@ -215,7 +215,9 @@ void main() {
                   request.url.path == '/api/projects') {
                 publishRequests++;
                 final body = jsonDecode(request.body);
-                expect(body['description'], '😀' * 255);
+                expect(body['description'], '😀' * 2000);
+                expect(body['type'], 'Pet-проект');
+                expect(body['deadline'], '25 мая');
                 expect(body['skills'], ['Dart', 'Flutter']);
                 savedSize = body['maxMembers'] as int;
                 return jsonResponse(project(savedSize!), 201);
@@ -315,6 +317,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(submitted, isTrue);
       expect(find.text('Заявка отправлена'), findsOneWidget);
+      expect(find.text('Заявка на рассмотрении'), findsOneWidget);
+      expect(find.text('Отозвать заявку'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
       await selectTab(tester, 'Профиль');
@@ -343,6 +347,77 @@ void main() {
               }
               if (request.url.path == '/api/users/me/applications') {
                 return jsonResponse(submitted ? [application('PENDING')] : []);
+              }
+              return jsonResponse([]);
+            }));
+  });
+
+  testWidgets('application sheet prefills profile data and allows withdrawal',
+      (tester) async {
+    AuthService.instance.session = const AuthSession(
+      token: 'test-token',
+      user: AuthUser(
+        id: 7,
+        email: 'member@example.com',
+        displayName: 'Участник',
+        about: 'Пишу на Flutter',
+        skills: ['Dart', 'Flutter'],
+        contacts: '@member_tg',
+      ),
+    );
+    var withdrawn = false;
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const TeamFinderApp(skipAuth: true));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Подробнее'), 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(FeedScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Подробнее'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Подать заявку'), 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(ProjectDetailsScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      await tester.tap(find.text('Подать заявку'));
+      await tester.pumpAndSettle();
+      expect(find.text('Пишу на Flutter'), findsOneWidget);
+      expect(find.text('Dart, Flutter'), findsOneWidget);
+      expect(find.text('@member_tg'), findsOneWidget);
+      await tester.ensureVisible(find.text('Отправить заявку'));
+      await tester.tap(find.text('Отправить заявку'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Отозвать заявку'), findsOneWidget);
+      await tester.ensureVisible(find.text('Отозвать заявку'));
+      await tester.tap(find.text('Отозвать заявку'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Отозвать'));
+      await tester.pumpAndSettle();
+      expect(withdrawn, isTrue);
+      expect(find.text('Подать заявку'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+        () => MockClient((request) async {
+              if (request.method == 'POST' &&
+                  request.url.path == '/api/projects/3/applications') {
+                return jsonResponse(application('PENDING'), 201);
+              }
+              if (request.method == 'DELETE' &&
+                  request.url.path == '/api/applications/8') {
+                withdrawn = true;
+                return http.Response('', 204);
+              }
+              if (request.url.path == '/api/projects') {
+                return jsonResponse([
+                  {...project(4), 'ownerId': 9}
+                ]);
               }
               return jsonResponse([]);
             }));

@@ -32,7 +32,7 @@ class ProjectControllerTest {
 
     @Test
     void returnsDemoProjects() throws Exception {
-        when(projectStore.findAll()).thenReturn(List.of(
+        when(projectStore.findAll(1L)).thenReturn(List.of(
                 new ProjectResponse(1L, "EcoTrack — умный город", "Хакатон", "Мария К.", 2, 4, "Описание", List.of("Flutter"), "Москва", "18 мая", "Открыт", 1L),
                 new ProjectResponse(2L, "StudyBuddy", "Pet-проект", "Илья П.", 1, 3, "Описание", List.of("Backend"), "Онлайн", null, "Открыт", 1L)
         ));

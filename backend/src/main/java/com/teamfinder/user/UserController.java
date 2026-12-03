@@ -36,7 +36,8 @@ public class UserController {
                 .filter(skill -> !skill.isBlank())
                 .distinct()
                 .collect(Collectors.joining(","));
-        user.updateProfile(request.displayName().trim(), request.about().trim(), skills);
+        var contacts = request.contacts() == null ? "" : request.contacts().trim();
+        user.updateProfile(request.displayName().trim(), request.about().trim(), skills, contacts);
         return toResponse(userRepository.save(user));
     }
 
@@ -56,6 +57,7 @@ public class UserController {
                         .map(String::trim)
                         .filter(skill -> !skill.isBlank())
                         .toList();
-        return new UserResponse(user.getId(), user.getEmail(), user.getDisplayName(), user.getAbout(), skills);
+        return new UserResponse(user.getId(), user.getEmail(), user.getDisplayName(),
+                user.getAbout(), skills, user.getContacts());
     }
 }

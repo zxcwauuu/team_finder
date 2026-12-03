@@ -1,9 +1,10 @@
 part of '../main.dart';
 
 class _NotificationsScreen extends StatefulWidget {
-  const _NotificationsScreen({required this.active});
+  const _NotificationsScreen({required this.active, this.onRead});
 
   final bool active;
+  final VoidCallback? onRead;
 
   @override
   State<_NotificationsScreen> createState() => _NotificationsScreenState();
@@ -20,8 +21,20 @@ class _NotificationsScreenState extends State<_NotificationsScreen> {
   }
 
   void _reload() {
+    final future = _api.getNotifications();
+    future.then((items) async {
+      if (!mounted) return;
+      if (items.any((item) => !item.read)) {
+        try {
+          await _api.markNotificationsRead();
+        } catch (_) {
+          // Keep UI usable even if mark-read fails transiently.
+        }
+        if (mounted) widget.onRead?.call();
+      }
+    }).catchError((_) {});
     setState(() {
-      _notifications = _api.getNotifications();
+      _notifications = future;
     });
   }
 
@@ -97,13 +110,36 @@ class _NotificationCard extends StatelessWidget {
     return SizedBox(
       width: double.infinity,
       child: Card(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: notification.read ? _TF.line : _TF.lime,
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(notification.projectTitle,
-                  style: Theme.of(context).textTheme.titleMedium),
+              Row(
+                children: [
+                  if (!notification.read) ...[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: _TF.lime,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Text(notification.projectTitle,
+                        style: Theme.of(context).textTheme.titleMedium),
+                  ),
+                ],
+              ),
               const SizedBox(height: 4),
               Text(notification.description),
               if (notification.reason case final reason?)

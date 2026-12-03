@@ -5,7 +5,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 import org.springframework.security.core.Authentication;
 
 @RestController
@@ -56,6 +55,12 @@ public class ApplicationController {
         return applicationStore.create(projectId, request, currentUserId(authentication));
     }
 
+    @DeleteMapping("/applications/{applicationId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdrawApplication(@PathVariable Long applicationId, Authentication authentication) {
+        applicationStore.withdraw(applicationId, currentUserId(authentication));
+    }
+
     @PatchMapping("/applications/{applicationId}/status")
     public ApplicationResponse updateStatus(
             @PathVariable Long applicationId,
@@ -71,11 +76,5 @@ public class ApplicationController {
 
     private Long currentUserId(Authentication authentication) {
         return Long.valueOf(authentication.getName());
-    }
-
-    @ExceptionHandler(ApplicationConflictException.class)
-    @ResponseStatus(HttpStatus.CONFLICT)
-    Map<String, String> handleConflict(ApplicationConflictException exception) {
-        return Map.of("message", exception.getMessage());
     }
 }
