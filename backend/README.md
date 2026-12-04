@@ -4,7 +4,9 @@
 
 ## Доступные endpoints
 
-- `POST /api/auth/register` — регистрация (`email` до 320, `password` 8–72, `displayName` до 255);
+- `POST /api/auth/register` — первый шаг регистрации (`email` до 320, `password` 8–72, `displayName` до 255), отправляет 6-значный код на email (`202`);
+- `POST /api/auth/register/verify` — подтверждение email 6-значным кодом (`email`, `code`), создаёт пользователя и возвращает JWT (`201`);
+- `POST /api/auth/register/resend` — повторная отправка кода подтверждения с кулдауном (`email`, `202`);
 - `POST /api/auth/login` — вход (`email`, `password`), возвращает JWT и профиль пользователя;
 - `GET /api/users/me` — текущий профиль пользователя;
 - `PUT /api/users/me` — обновление имени, описания, навыков и контактов профиля;
@@ -27,7 +29,7 @@
 - `GET /api/users/me/notifications/unread-count` — количество непрочитанных уведомлений (`{"count": N}`);
 - `POST /api/users/me/notifications/read` — отметка всех уведомлений пользователя прочитанными.
 
-Пользователи и данные сохраняются в PostgreSQL через JPA и миграции Flyway (`V1`–`V9`). Для защищённых запросов клиент передаёт токен в заголовке `Authorization: Bearer <token>`. Отсутствующий или недействительный токен даёт `401`, попытка чужого действия — `403`, ошибки валидации и конфликты возвращают JSON `{"message": "..."}`. Неизвестные маршруты вне `/api/**` запрещены (default-deny); на `/api/auth/login` и `/api/auth/register` действует rate-limiting (`429` при превышении).
+Пользователи и данные сохраняются в PostgreSQL через JPA и миграции Flyway (`V1`–`V10`). Для защищённых запросов клиент передаёт токен в заголовке `Authorization: Bearer <token>`. Отсутствующий или недействительный токен даёт `401`, попытка чужого действия — `403`, ошибки валидации и конфликты возвращают JSON `{"message": "..."}`. Неизвестные маршруты вне `/api/**` запрещены (default-deny); на `/api/auth/login` и `/api/auth/register*` действует rate-limiting (`429` при превышении), а на отправку писем — суточная квота (`MAIL_DAILY_LIMIT`, по умолчанию 100/день).
 
 Заявка на собственный проект или проект без владельца запрещена (`403`). Пользователь может подать одну заявку на проект (пока она не отозвана). Повторная подача, заявка в закрытый или заполненный проект и попытка принять кандидата при заполненной команде возвращают `409`. Принятие занимает место; смена принятого статуса напрямую на `REJECTED` запрещена (`409`) — для завершения участия используются `/remove` или `/leave`, которые освобождают место и отправляют уведомления команде.
 
@@ -50,7 +52,7 @@ export JWT_SECRET="$(openssl rand -hex 32)"
 ./mvnw spring-boot:run
 ```
 
-Переменные окружения задокументированы в `.env.example` (`DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECONDS`). Spring Boot не загружает `.env` автоматически.
+Переменные окружения задокументированы в `.env.example` (`DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECONDS`, `MAIL_MODE`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_DAILY_LIMIT`). Для локального запуска без SMTP задайте `MAIL_MODE=log` — код подтверждения будет выводиться в лог. Spring Boot не загружает `.env` автоматически.
 
 Для прогона unit- и PostgreSQL-интеграционных тестов:
 

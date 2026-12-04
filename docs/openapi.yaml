@@ -11,7 +11,7 @@ security:
 paths:
   /api/auth/register:
     post:
-      summary: Регистрация пользователя
+      summary: Начать регистрацию и отправить 6-значный код на email
       security: []
       requestBody:
         required: true
@@ -20,12 +20,12 @@ paths:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
-        '201':
-          description: Пользователь создан
+        '202':
+          description: Код подтверждения отправлен на email
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthResponse'
+                $ref: '#/components/schemas/RegistrationPendingResponse'
         '400':
           description: Ошибка валидации
           content:
@@ -39,7 +39,91 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '429':
-          description: Превышен лимит запросов
+          description: Превышен лимит запросов, кулдаун или дневная квота писем
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Ошибка отправки письма
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/register/verify:
+    post:
+      summary: Подтвердить email 6-значным кодом и завершить регистрацию
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRegistrationRequest'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Неверный или истёкший код
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email уже зарегистрирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Превышен лимит запросов или попыток ввода кода
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/register/resend:
+    post:
+      summary: Повторно отправить код подтверждения на email
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendCodeRequest'
+      responses:
+        '202':
+          description: Новый код отправлен на email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationPendingResponse'
+        '400':
+          description: Заявка не найдена или истекла
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email уже зарегистрирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Превышен лимит запросов, кулдаун или дневная квота писем
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Ошибка отправки письма
           content:
             application/json:
               schema:
@@ -639,6 +723,39 @@ components:
           type: string
         user:
           $ref: '#/components/schemas/UserResponse'
+
+    RegistrationPendingResponse:
+      type: object
+      properties:
+        email:
+          type: string
+        resendAfterSeconds:
+          type: integer
+          format: int64
+        expiresInSeconds:
+          type: integer
+          format: int64
+
+    VerifyRegistrationRequest:
+      type: object
+      required: [email, code]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        code:
+          type: string
+          pattern: '^\d{6}$'
+
+    ResendCodeRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
 
     ProfileUpdateRequest:
       type: object

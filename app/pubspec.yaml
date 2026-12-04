@@ -1,7 +1,7 @@
 name: teamfinder
 description: TeamFinder — поиск участников в команды и совместные проекты.
 publish_to: "none"
-version: 0.1.2+3
+version: 0.2.0+4
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

@@ -14,20 +14,71 @@ class _AuthScreenState extends State<_AuthScreen> {
   final nameController = TextEditingController();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
+  final codeController = TextEditingController();
   var isLogin = true;
   var submitting = false;
+  var resending = false;
+  String? pendingEmail;
+  int resendCountdown = 0;
+  Timer? _resendTimer;
   String? errorMessage;
+  String? infoMessage;
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     nameController.dispose();
     emailController.dispose();
     passwordController.dispose();
+    codeController.dispose();
     super.dispose();
+  }
+
+  void _startResendCountdown(int seconds) {
+    _resendTimer?.cancel();
+    final initial = seconds > 0 ? seconds : 0;
+    setState(() => resendCountdown = initial);
+    if (initial == 0) return;
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (resendCountdown <= 1) {
+        timer.cancel();
+        setState(() => resendCountdown = 0);
+      } else {
+        setState(() => resendCountdown--);
+      }
+    });
+  }
+
+  void _cancelVerification() {
+    _resendTimer?.cancel();
+    setState(() {
+      pendingEmail = null;
+      resendCountdown = 0;
+      codeController.clear();
+      errorMessage = null;
+      infoMessage = null;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final verifying = pendingEmail != null;
+    final titleText = verifying
+        ? 'Подтверди email'
+        : (isLogin ? 'С возвращением' : 'Создай аккаунт');
+    final subtitleText = verifying
+        ? 'Мы отправили 6-значный код на $pendingEmail'
+        : (isLogin
+            ? 'Войди, чтобы найти свою команду.'
+            : 'Собирай команды для идей, которые важны.');
+    final primaryButtonLabel =
+        verifying ? 'Подтвердить' : (isLogin ? 'Войти' : 'Зарегистрироваться');
+    final modeKey = verifying ? 'verify' : (isLogin ? 'login' : 'register');
+
     final form = Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -53,8 +104,8 @@ class _AuthScreenState extends State<_AuthScreen> {
                     ),
                   ),
                   child: Text(
-                    isLogin ? 'С возвращением' : 'Создай аккаунт',
-                    key: ValueKey(isLogin),
+                    titleText,
+                    key: ValueKey('title-$modeKey'),
                     style: Theme.of(context).textTheme.displaySmall,
                   ),
                 ),
@@ -62,30 +113,57 @@ class _AuthScreenState extends State<_AuthScreen> {
                 AnimatedSwitcher(
                   duration: const Duration(milliseconds: 280),
                   child: Align(
-                    key: ValueKey('subtitle-$isLogin'),
+                    key: ValueKey('subtitle-$modeKey-${pendingEmail ?? ''}'),
                     alignment: Alignment.centerLeft,
-                    child: Text(isLogin
-                        ? 'Войди, чтобы найти свою команду.'
-                        : 'Собирай команды для идей, которые важны.'),
+                    child: Text(subtitleText),
                   ),
                 ),
                 const SizedBox(height: 28),
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 320),
-                  curve: Curves.easeOutCubic,
-                  child: isLogin
-                      ? const SizedBox.shrink()
-                      : Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _authField(
-                              nameController, 'Имя', Icons.person_outline),
-                        ),
-                ),
-                _authField(emailController, 'Email', Icons.mail_outline,
-                    keyboardType: TextInputType.emailAddress),
-                const SizedBox(height: 12),
-                _authField(passwordController, 'Пароль', Icons.lock_outline,
-                    obscureText: true),
+                if (verifying)
+                  TextFormField(
+                    controller: codeController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(6),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Код из письма',
+                      prefixIcon: Icon(Icons.pin_outlined),
+                      filled: true,
+                    ),
+                    validator: (value) {
+                      final trimmed = value?.trim() ?? '';
+                      if (trimmed.isEmpty) return 'Введи 6-значный код';
+                      if (trimmed.length != 6) {
+                        return 'Код должен состоять из 6 цифр';
+                      }
+                      return null;
+                    },
+                  )
+                else ...[
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 320),
+                    curve: Curves.easeOutCubic,
+                    child: isLogin
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _authField(
+                                nameController, 'Имя', Icons.person_outline),
+                          ),
+                  ),
+                  _authField(emailController, 'Email', Icons.mail_outline,
+                      keyboardType: TextInputType.emailAddress),
+                  const SizedBox(height: 12),
+                  _authField(passwordController, 'Пароль', Icons.lock_outline,
+                      obscureText: true),
+                ],
+                if (infoMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Text(infoMessage!,
+                      style: Theme.of(context).textTheme.bodyMedium),
+                ],
                 if (errorMessage != null) ...[
                   const SizedBox(height: 12),
                   Text(errorMessage!,
@@ -108,26 +186,48 @@ class _AuthScreenState extends State<_AuthScreen> {
                                   color: _TF.background, strokeWidth: 2.2),
                             )
                           : Text(
-                              isLogin ? 'Войти' : 'Зарегистрироваться',
-                              key: ValueKey('auth-label-$isLogin'),
+                              primaryButtonLabel,
+                              key: ValueKey('auth-label-$modeKey'),
                             ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 10),
-                Center(
-                  child: TextButton(
-                    onPressed: submitting
-                        ? null
-                        : () => setState(() {
-                              isLogin = !isLogin;
-                              errorMessage = null;
-                            }),
-                    child: Text(isLogin
-                        ? 'Нет аккаунта? Зарегистрироваться'
-                        : 'Уже есть аккаунт? Войти'),
+                if (verifying) ...[
+                  Center(
+                    child: TextButton(
+                      onPressed:
+                          (submitting || resending || resendCountdown > 0)
+                              ? null
+                              : _resendCode,
+                      child: Text(resendCountdown > 0
+                          ? 'Отправить код повторно ($resendCountdown с)'
+                          : 'Отправить код повторно'),
+                    ),
                   ),
-                ),
+                  Center(
+                    child: TextButton(
+                      onPressed: (submitting || resending)
+                          ? null
+                          : _cancelVerification,
+                      child: const Text('Изменить email'),
+                    ),
+                  ),
+                ] else
+                  Center(
+                    child: TextButton(
+                      onPressed: submitting
+                          ? null
+                          : () => setState(() {
+                                isLogin = !isLogin;
+                                errorMessage = null;
+                                infoMessage = null;
+                              }),
+                      child: Text(isLogin
+                          ? 'Нет аккаунта? Зарегистрироваться'
+                          : 'Уже есть аккаунт? Войти'),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -168,51 +268,87 @@ class _AuthScreenState extends State<_AuthScreen> {
     setState(() {
       submitting = true;
       errorMessage = null;
+      infoMessage = null;
     });
     try {
-      if (isLogin) {
+      if (pendingEmail != null) {
+        await AuthService.instance.verifyRegistration(
+          email: pendingEmail!,
+          code: codeController.text.trim(),
+        );
+        _resendTimer?.cancel();
+        if (mounted) widget.onAuthenticated();
+      } else if (isLogin) {
         await AuthService.instance.login(
             email: emailController.text.trim(),
             password: passwordController.text);
+        if (mounted) widget.onAuthenticated();
       } else {
-        await AuthService.instance.register(
+        final challenge = await AuthService.instance.register(
           email: emailController.text.trim(),
           password: passwordController.text,
           displayName: nameController.text.trim(),
         );
-      }
-      if (mounted) widget.onAuthenticated();
-    } on ApiException catch (error) {
-      if (mounted) {
-        setState(() => errorMessage = error.message);
-      }
-    } on TimeoutException {
-      if (mounted) {
-        setState(() =>
-            errorMessage = 'Сервер не ответил вовремя. Попробуй ещё раз.');
-      }
-    } on http.ClientException {
-      if (mounted) {
-        setState(() => errorMessage = 'Проверь соединение и попробуй ещё раз.');
-      }
-    } on StateError catch (error) {
-      if (mounted) {
-        setState(() => errorMessage = error.message);
+        if (mounted) {
+          setState(() {
+            pendingEmail = challenge.email;
+            codeController.clear();
+            errorMessage = null;
+            infoMessage = null;
+          });
+          _startResendCountdown(challenge.resendAfterSeconds);
+        }
       }
     } catch (error) {
       if (mounted) {
-        final text = error.toString();
-        final isTls = text.contains('HandshakeException') ||
-            text.contains('TlsException') ||
-            text.contains('CERTIFICATE_VERIFY_FAILED');
-        setState(() {
-          errorMessage = isTls
-              ? 'Ошибка SSL/TLS-соединения. Проверь дату на ПК, антивирус или VPN.'
-              : 'Не удалось выполнить запрос: $text';
-        });
+        setState(() => errorMessage = _describeError(error));
       }
     } finally {
       if (mounted) setState(() => submitting = false);
     }
+  }
+
+  Future<void> _resendCode() async {
+    final email = pendingEmail;
+    if (email == null) return;
+    setState(() {
+      resending = true;
+      errorMessage = null;
+      infoMessage = null;
+    });
+    try {
+      final challenge =
+          await AuthService.instance.resendRegistrationCode(email: email);
+      if (mounted) {
+        setState(() {
+          infoMessage = 'Новый код отправлен на ${challenge.email}';
+        });
+        _startResendCountdown(challenge.resendAfterSeconds);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => errorMessage = _describeError(error));
+      }
+    } finally {
+      if (mounted) setState(() => resending = false);
+    }
+  }
+
+  String _describeError(Object error) {
+    if (error is ApiException) return error.message;
+    if (error is TimeoutException) {
+      return 'Сервер не ответил вовремя. Попробуй ещё раз.';
+    }
+    if (error is http.ClientException) {
+      return 'Проверь соединение и попробуй ещё раз.';
+    }
+    if (error is StateError) return error.message;
+    final text = error.toString();
+    final isTls = text.contains('HandshakeException') ||
+        text.contains('TlsException') ||
+        text.contains('CERTIFICATE_VERIFY_FAILED');
+    return isTls
+        ? 'Ошибка SSL/TLS-соединения. Проверь дату на ПК, антивирус или VPN.'
+        : 'Не удалось выполнить запрос: $text';
   }
 }

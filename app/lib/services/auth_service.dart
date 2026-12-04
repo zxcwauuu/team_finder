@@ -75,7 +75,7 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<AuthSession> register(
+  Future<RegistrationChallenge> register(
       {required String email,
       required String password,
       required String displayName}) async {
@@ -90,7 +90,31 @@ class AuthService extends ChangeNotifier {
           }),
         )
         .timeout(_authTimeout);
+    return _parseChallengeResponse(response);
+  }
+
+  Future<AuthSession> verifyRegistration(
+      {required String email, required String code}) async {
+    final response = await http
+        .post(
+          apiUri('auth/register/verify'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'email': email, 'code': code}),
+        )
+        .timeout(_authTimeout);
     return _saveResponse(response);
+  }
+
+  Future<RegistrationChallenge> resendRegistrationCode(
+      {required String email}) async {
+    final response = await http
+        .post(
+          apiUri('auth/register/resend'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'email': email}),
+        )
+        .timeout(_authTimeout);
+    return _parseChallengeResponse(response);
   }
 
   Future<AuthSession> login(
@@ -164,19 +188,25 @@ class AuthService extends ChangeNotifier {
     return user;
   }
 
+  RegistrationChallenge _parseChallengeResponse(http.Response response) {
+    if (response.statusCode != 200 && response.statusCode != 202) {
+      throw _buildApiError(response);
+    }
+    final dynamic parsed;
+    try {
+      parsed = jsonDecode(response.body);
+    } catch (_) {
+      throw const ApiException(500, 'Некорректный ответ сервера');
+    }
+    if (parsed is! Map<String, dynamic> || parsed['email'] is! String) {
+      throw const ApiException(500, 'Некорректный ответ сервера');
+    }
+    return RegistrationChallenge.fromJson(parsed);
+  }
+
   Future<AuthSession> _saveResponse(http.Response response) async {
     if (response.statusCode != 200 && response.statusCode != 201) {
-      final fallback = switch (response.statusCode) {
-        401 => 'Неверный email или пароль',
-        409 => 'Email уже зарегистрирован',
-        400 => 'Проверь корректность введённых данных',
-        429 => 'Слишком много попыток. Попробуй позже.',
-        _ => 'Не удалось выполнить запрос',
-      };
-      throw ApiException(
-        response.statusCode,
-        _extractErrorMessage(response, fallback: fallback),
-      );
+      throw _buildApiError(response);
     }
     final dynamic parsed;
     try {
@@ -193,6 +223,21 @@ class AuthService extends ChangeNotifier {
     await preferences.setString(_sessionKey, jsonEncode(parsed));
     notifyListeners();
     return nextSession;
+  }
+
+  ApiException _buildApiError(http.Response response) {
+    final fallback = switch (response.statusCode) {
+      401 => 'Неверный email или пароль',
+      409 => 'Email уже зарегистрирован',
+      400 => 'Проверь корректность введённых данных',
+      429 => 'Слишком много попыток. Попробуй позже.',
+      503 => 'Не удалось отправить письмо с кодом. Попробуй позже.',
+      _ => 'Не удалось выполнить запрос',
+    };
+    return ApiException(
+      response.statusCode,
+      _extractErrorMessage(response, fallback: fallback),
+    );
   }
 
   String _extractErrorMessage(

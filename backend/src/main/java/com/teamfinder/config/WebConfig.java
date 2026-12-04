@@ -36,7 +36,11 @@ public class WebConfig implements WebMvcConfigurer {
         AuthRateLimiter limiter = authRateLimiter.getIfAvailable();
         if (limiter != null) {
             registry.addInterceptor(limiter)
-                    .addPathPatterns("/api/auth/login", "/api/auth/register");
+                    .addPathPatterns(
+                            "/api/auth/login",
+                            "/api/auth/register",
+                            "/api/auth/register/verify",
+                            "/api/auth/register/resend");
         }
     }
 }

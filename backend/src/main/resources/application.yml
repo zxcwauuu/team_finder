@@ -33,3 +33,17 @@ security:
   rate-limit:
     auth-max-requests: ${AUTH_RATE_LIMIT_MAX:20}
     auth-window-seconds: ${AUTH_RATE_LIMIT_WINDOW_SECONDS:60}
+
+app:
+  mail:
+    mode: ${MAIL_MODE:smtp}
+    from: ${MAIL_FROM:}
+    daily-limit: ${MAIL_DAILY_LIMIT:100}
+    code-ttl-seconds: ${MAIL_CODE_TTL_SECONDS:600}
+    resend-cooldown-seconds: ${MAIL_RESEND_COOLDOWN_SECONDS:60}
+    max-verify-attempts: ${MAIL_MAX_VERIFY_ATTEMPTS:5}
+    smtp:
+      host: ${SMTP_HOST:}
+      port: ${SMTP_PORT:587}
+      username: ${SMTP_USERNAME:}
+      password: ${SMTP_PASSWORD:}

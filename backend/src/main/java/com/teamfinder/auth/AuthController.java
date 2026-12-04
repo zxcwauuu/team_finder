@@ -18,9 +18,21 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public RegistrationPendingResponse register(@Valid @RequestBody RegisterRequest request) {
         return authService.register(request);
+    }
+
+    @PostMapping("/register/verify")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AuthResponse verifyRegistration(@Valid @RequestBody VerifyRegistrationRequest request) {
+        return authService.verifyRegistration(request);
+    }
+
+    @PostMapping("/register/resend")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public RegistrationPendingResponse resendRegistrationCode(@Valid @RequestBody ResendCodeRequest request) {
+        return authService.resendRegistrationCode(request);
     }
 
     @PostMapping("/login")

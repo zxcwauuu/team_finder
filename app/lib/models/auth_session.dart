@@ -37,3 +37,22 @@ class AuthSession {
         user: AuthUser.fromJson(json['user'] as Map<String, dynamic>),
       );
 }
+
+class RegistrationChallenge {
+  const RegistrationChallenge({
+    required this.email,
+    required this.resendAfterSeconds,
+    required this.expiresInSeconds,
+  });
+
+  final String email;
+  final int resendAfterSeconds;
+  final int expiresInSeconds;
+
+  factory RegistrationChallenge.fromJson(Map<String, dynamic> json) =>
+      RegistrationChallenge(
+        email: json['email'] as String,
+        resendAfterSeconds: (json['resendAfterSeconds'] as num?)?.toInt() ?? 60,
+        expiresInSeconds: (json['expiresInSeconds'] as num?)?.toInt() ?? 600,
+      );
+}

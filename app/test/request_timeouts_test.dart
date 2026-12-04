@@ -14,6 +14,10 @@ void main() {
         email: 'test@example.com',
         password: 'test-password',
         displayName: 'Test'),
+    'registrationVerify': (_) => AuthService.instance
+        .verifyRegistration(email: 'test@example.com', code: '123456'),
+    'registrationResend': (_) =>
+        AuthService.instance.resendRegistrationCode(email: 'test@example.com'),
     'publication': (api) => api.createProject(
         title: 'Project',
         type: 'Pet-проект',

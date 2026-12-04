@@ -3,6 +3,9 @@ package com.teamfinder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.teamfinder.application.ApplicationRepository;
+import com.teamfinder.auth.DailyEmailQuota;
+import com.teamfinder.auth.PendingRegistrationRepository;
+import com.teamfinder.auth.VerificationEmailSender;
 import com.teamfinder.config.AuthRateLimiter;
 import com.teamfinder.project.ProjectEntity;
 import com.teamfinder.project.ProjectRepository;
@@ -13,9 +16,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailSendException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,9 +31,13 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -67,6 +78,54 @@ class TeamFinderIntegrationTest {
     @Autowired
     private AuthRateLimiter authRateLimiter;
 
+    @Autowired
+    private PendingRegistrationRepository pendingRegistrationRepository;
+
+    @Autowired
+    private DailyEmailQuota dailyEmailQuota;
+
+    @Autowired
+    private CapturingVerificationEmailSender emailSender;
+
+    @TestConfiguration
+    static class TestMailConfig {
+        @Bean
+        @Primary
+        CapturingVerificationEmailSender capturingVerificationEmailSender() {
+            return new CapturingVerificationEmailSender();
+        }
+    }
+
+    static final class CapturingVerificationEmailSender implements VerificationEmailSender {
+        private final Map<String, String> lastCodes = new ConcurrentHashMap<>();
+        private final AtomicBoolean failNext = new AtomicBoolean(false);
+
+        @Override
+        public void sendVerificationCode(String email, String code, long ttlMinutes) {
+            if (failNext.compareAndSet(true, false)) {
+                throw new MailSendException("Simulated SMTP outage");
+            }
+            lastCodes.put(email.toLowerCase(Locale.ROOT), code);
+        }
+
+        String lastCodeFor(String email) {
+            var code = lastCodes.get(email.toLowerCase(Locale.ROOT));
+            if (code == null) {
+                throw new IllegalStateException("No verification code sent for " + email);
+            }
+            return code;
+        }
+
+        void failNextSend() {
+            failNext.set(true);
+        }
+
+        void reset() {
+            lastCodes.clear();
+            failNext.set(false);
+        }
+    }
+
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
@@ -83,22 +142,37 @@ class TeamFinderIntegrationTest {
     @BeforeEach
     void clearDatabase() {
         authRateLimiter.reset();
+        dailyEmailQuota.reset();
+        emailSender.reset();
         applicationRepository.deleteAll();
         projectRepository.deleteAll();
+        pendingRegistrationRepository.deleteAll();
         userRepository.deleteAll();
     }
 
     @Test
     void persistsRegistrationLoginAndProfileInPostgres() throws Exception {
-        var registration = mockMvc.perform(post("/api/auth/register")
+        mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email":"anna@example.com","password":"password123","displayName":"Анна"}
                                 """))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.email").value("anna@example.com"))
+                .andExpect(jsonPath("$.resendAfterSeconds").value(60));
+        assertEquals(0, userRepository.count());
+
+        var code = emailSender.lastCodeFor("anna@example.com");
+        var registration = mockMvc.perform(post("/api/auth/register/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"anna@example.com","code":"%s"}
+                                """.formatted(code)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.user.email").value("anna@example.com"))
                 .andReturn();
         var token = tokenFrom(registration);
+        assertEquals(0, pendingRegistrationRepository.count());
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -675,23 +749,29 @@ class TeamFinderIntegrationTest {
                         .content("{\"email\":\"" + longEmail + "\",\"password\":\"password123\",\"displayName\":\"Long\"}"))
                 .andExpect(status().isBadRequest());
 
-        // Concurrent duplicate registration returns one 201 and one 409 (no 500)
+        // Concurrent duplicate registration verification returns one 201 and one 409 (no 500)
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"race@example.com\",\"password\":\"password123\",\"displayName\":\"One\"}"))
+                .andExpect(status().isAccepted());
+        var raceCode = emailSender.lastCodeFor("race@example.com");
+
         var start = new CyclicBarrier(2);
         int firstReg;
         int secondReg;
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var r1 = executor.submit(() -> {
                 start.await(5, TimeUnit.SECONDS);
-                return mockMvc.perform(post("/api/auth/register")
+                return mockMvc.perform(post("/api/auth/register/verify")
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"email\":\"race@example.com\",\"password\":\"password123\",\"displayName\":\"One\"}"))
+                                .content("{\"email\":\"race@example.com\",\"code\":\"" + raceCode + "\"}"))
                         .andReturn().getResponse().getStatus();
             });
             var r2 = executor.submit(() -> {
                 start.await(5, TimeUnit.SECONDS);
-                return mockMvc.perform(post("/api/auth/register")
+                return mockMvc.perform(post("/api/auth/register/verify")
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"email\":\"RACE@example.com\",\"password\":\"password123\",\"displayName\":\"Two\"}"))
+                                .content("{\"email\":\"RACE@example.com\",\"code\":\"" + raceCode + "\"}"))
                         .andReturn().getResponse().getStatus();
             });
             firstReg = r1.get(10, TimeUnit.SECONDS);
@@ -699,6 +779,7 @@ class TeamFinderIntegrationTest {
         }
         assertEquals(201, Math.min(firstReg, secondReg));
         assertEquals(409, Math.max(firstReg, secondReg));
+        assertEquals(0, pendingRegistrationRepository.count());
 
         // Valid JWT of deleted user returns 401 instead of 500
         var token = registerAndGetToken("ghost@example.com", "Ghost");
@@ -789,12 +870,106 @@ class TeamFinderIntegrationTest {
                 .andExpect(status().isCreated()).andReturn());
     }
 
+    @Test
+    void enforcesEmailVerificationCodeRulesCooldownAttemptsAndSmtpFailureRollback() throws Exception {
+        // 1. Start registration -> 202, user cannot log in before verifying
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"verify@example.com\",\"password\":\"password123\",\"displayName\":\"Иван\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.email").value("verify@example.com"));
+        var firstCode = emailSender.lastCodeFor("verify@example.com");
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"verify@example.com\",\"password\":\"password123\"}"))
+                .andExpect(status().isUnauthorized());
+
+        // 2. Immediate resend is blocked by cooldown (429)
+        mockMvc.perform(post("/api/auth/register/resend")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"verify@example.com\"}"))
+                .andExpect(status().isTooManyRequests());
+
+        // 3. 4 wrong codes -> 400, 5th wrong code -> 429; even correct code blocked until resend
+        var wrongCode = firstCode.equals("000000") ? "111111" : "000000";
+        for (int i = 0; i < 4; i++) {
+            mockMvc.perform(post("/api/auth/register/verify")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"verify@example.com\",\"code\":\"" + wrongCode + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Неверный код подтверждения"));
+        }
+        mockMvc.perform(post("/api/auth/register/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"verify@example.com\",\"code\":\"" + wrongCode + "\"}"))
+                .andExpect(status().isTooManyRequests());
+        mockMvc.perform(post("/api/auth/register/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"verify@example.com\",\"code\":\"" + firstCode + "\"}"))
+                .andExpect(status().isTooManyRequests());
+
+        // 4. After cooldown elapses, resend issues a new code and resets attempts
+        jdbcTemplate.update(
+                "update pending_registrations set resend_available_at = current_timestamp - interval '5 seconds' where email = ?",
+                "verify@example.com");
+        mockMvc.perform(post("/api/auth/register/resend")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"verify@example.com\"}"))
+                .andExpect(status().isAccepted());
+        var secondCode = emailSender.lastCodeFor("verify@example.com");
+        mockMvc.perform(post("/api/auth/register/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"verify@example.com\",\"code\":\"" + secondCode + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.user.displayName").value("Иван"));
+
+        // 5. Expired code is rejected on both verify and resend
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"expired@example.com\",\"password\":\"password123\",\"displayName\":\"Old\"}"))
+                .andExpect(status().isAccepted());
+        var expiredCode = emailSender.lastCodeFor("expired@example.com");
+        jdbcTemplate.update(
+                "update pending_registrations set expires_at = current_timestamp - interval '5 seconds' where email = ?",
+                "expired@example.com");
+        mockMvc.perform(post("/api/auth/register/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"expired@example.com\",\"code\":\"" + expiredCode + "\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/auth/register/resend")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"expired@example.com\"}"))
+                .andExpect(status().isBadRequest());
+
+        // 6. SMTP outage returns 503 and rolls back pending row so immediate retry works
+        emailSender.failNextSend();
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"retry@example.com\",\"password\":\"password123\",\"displayName\":\"Retry\"}"))
+                .andExpect(status().isServiceUnavailable());
+        assertEquals(0, pendingRegistrationRepository.count());
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"retry@example.com\",\"password\":\"password123\",\"displayName\":\"Retry\"}"))
+                .andExpect(status().isAccepted());
+    }
+
     private String registerAndGetToken(String email, String displayName) throws Exception {
-        var result = mockMvc.perform(post("/api/auth/register")
+        mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email":"%s","password":"password123","displayName":"%s"}
                                 """.formatted(email, displayName)))
+                .andExpect(status().isAccepted());
+        var code = emailSender.lastCodeFor(email);
+        var result = mockMvc.perform(post("/api/auth/register/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","code":"%s"}
+                                """.formatted(email, code)))
                 .andExpect(status().isCreated())
                 .andReturn();
         return tokenFrom(result);
