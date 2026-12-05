@@ -34,3 +34,15 @@ cd app && flutter run -d web-server --no-web-resources-cdn --web-hostname 127.0.
 ```bash
 ./scripts/verify.sh
 ```
+
+## Установка на Arch Linux
+
+Требуется установленный Flutter SDK (например, `flutter-bin` из AUR или в `PATH`):
+
+```bash
+git clone https://github.com/zxcwauuu/team_finder.git
+cd team_finder
+makepkg -si
+```
+
+По умолчанию клиент собирается с `API_BASE_URL=https://teamfinder.64-188-96-25.sslip.io` (можно переопределить: `API_BASE_URL=https://... makepkg -si`). Удаление пакета: `sudo pacman -R teamfinder`.
