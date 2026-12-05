@@ -19,3 +19,8 @@ target/
 
 # Temporary generated assets
 generated_images/
+
+# Arch Linux packaging
+/src/
+/pkg/
+/*.pkg.tar.*

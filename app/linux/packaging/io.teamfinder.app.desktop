@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=TeamFinder
+Comment=Поиск участников в команды и совместные проекты
+Exec=/usr/bin/teamfinder
+Icon=teamfinder
+Terminal=false
+Categories=Network;Utility;
+StartupWMClass=io.teamfinder.app
